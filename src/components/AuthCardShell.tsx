@@ -7,13 +7,19 @@ import Image from 'next/image';
 interface AuthCardShellProps {
   heading: string;
   subheading: string;
+  maxWidthClass?: string;
   children: React.ReactNode;
 }
 
-export default function AuthCardShell({ heading, subheading, children }: AuthCardShellProps) {
+export default function AuthCardShell({
+  heading,
+  subheading,
+  maxWidthClass = 'max-w-md',
+  children,
+}: AuthCardShellProps) {
   return (
     <div className="min-h-screen bg-[#FAFBFF] flex flex-col justify-between px-4 py-10 sm:py-14">
-      <div className="w-full max-w-md mx-auto my-auto">
+      <div className={`w-full ${maxWidthClass} mx-auto my-auto`}>
         <div className="bg-white rounded-3xl border border-[#E9EAF2] p-7 sm:p-10 shadow-sm">
           {/* Attached WaoU logo at the top */}
           <div className="flex flex-col items-center text-center mb-8">
