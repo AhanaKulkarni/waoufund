@@ -59,18 +59,6 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      if (!companyDetails || typeof companyDetails !== 'string' || !companyDetails.trim()) {
-        return NextResponse.json(
-          { error: 'Company details are required.' },
-          { status: 400 }
-        );
-      }
-      if (hasWebsite === true && (!websiteUrl || !String(websiteUrl).trim())) {
-        return NextResponse.json(
-          { error: 'Please provide your company website URL.' },
-          { status: 400 }
-        );
-      }
     }
 
     if (role === 'investor' && (!firmName || typeof firmName !== 'string' || !firmName.trim())) {

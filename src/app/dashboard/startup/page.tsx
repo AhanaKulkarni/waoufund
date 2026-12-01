@@ -18,6 +18,7 @@ import {
   Trash2,
   Mail,
   Wand2,
+  X,
 } from 'lucide-react';
 
 interface StartupUser {
@@ -25,6 +26,8 @@ interface StartupUser {
   role: string;
   fullName: string;
   email: string;
+  linkedinProfile?: string;
+  mobileNumber?: string;
   companyName?: string;
   companyLogoUrl?: string;
   companyDetails?: string;
@@ -96,6 +99,18 @@ export default function StartupDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [activeSection, setActiveSection] = useState<'frs' | 'strategy' | 'competitors'>('frs');
 
+  // Top-right profile modals state
+  const [profileModal, setProfileModal] = useState<'personal' | 'company' | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editLinkedin, setEditLinkedin] = useState('');
+  const [editMobile, setEditMobile] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editCompanyName, setEditCompanyName] = useState('');
+  const [editCompanyDetails, setEditCompanyDetails] = useState('');
+  const [editWebsiteUrl, setEditWebsiteUrl] = useState('');
+  const [editCompanyLogoUrl, setEditCompanyLogoUrl] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+
   // Pitch Deck Upload & FRS
   const [frs, setFrs] = useState<FrsState | null>(null);
   const [uploadingDeck, setUploadingDeck] = useState(false);
@@ -162,7 +177,21 @@ export default function StartupDashboardPage() {
           return;
         }
         setUser(meData.user);
+        setEditFullName(meData.user.fullName || '');
+        setEditLinkedin(meData.user.linkedinProfile || '');
+        setEditMobile(meData.user.mobileNumber || '');
+        setEditEmail(meData.user.email || '');
+        setEditCompanyName(meData.user.companyName || '');
+        setEditCompanyDetails(meData.user.companyDetails || '');
+        setEditWebsiteUrl(meData.user.websiteUrl || '');
+        setEditCompanyLogoUrl(meData.user.companyLogoUrl || '');
         if (meData.user.stage) setStage(meData.user.stage);
+
+        const params = new URLSearchParams(window.location.search);
+        const tabParam = params.get('tab');
+        if (tabParam === 'strategy' || tabParam === 'frs' || tabParam === 'competitors') {
+          setActiveSection(tabParam);
+        }
 
         const [frsRes, stratRes] = await Promise.all([
           fetch('/api/deck/evaluate'),
@@ -206,6 +235,71 @@ export default function StartupDashboardPage() {
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/');
     router.refresh();
+  };
+
+  const computeInitials = (label?: string, fallback = 'U') => {
+    const clean = (label || '').trim();
+    if (!clean) return fallback;
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  };
+
+  const getCompanyLabelForInitials = () => {
+    if (user?.companyName && user.companyName.trim()) return user.companyName;
+    if (user?.websiteUrl && user.websiteUrl.trim()) {
+      return user.websiteUrl.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0];
+    }
+    return '';
+  };
+
+  const handleSavePersonalProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: editFullName,
+          linkedinProfile: editLinkedin,
+          mobileNumber: editMobile,
+          email: editEmail,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.user) {
+        setUser(data.user);
+        setProfileModal(null);
+      }
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSaveCompanyProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          companyName: editCompanyName,
+          companyDetails: editCompanyDetails,
+          hasWebsite: Boolean(editWebsiteUrl.trim()),
+          websiteUrl: editWebsiteUrl,
+          companyLogoUrl: editCompanyLogoUrl,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.user) {
+        setUser(data.user);
+        setProfileModal(null);
+      }
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   // Automatic file upload handler — extracts PDF text client-side to bypass serverless 4.5MB body limits
@@ -480,66 +574,63 @@ export default function StartupDashboardPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <div
-            className="w-9 h-9 rounded-full bg-gradient-to-br from-[#5368EA] to-[#8069EA] text-white flex items-center justify-center text-xs font-semibold tracking-wide"
-            aria-label="User profile initials"
+        {/* TOP-RIGHT PROFILE CONTROLS: PERSONAL PROFILE & COMPANY PROFILE */}
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          {/* Personal Profile */}
+          <button
+            type="button"
+            onClick={() => setProfileModal('personal')}
+            className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-[#E9EAF2] bg-[#FAFBFF] hover:bg-white hover:border-[#5368EA]/40 transition-colors"
           >
-            {(user?.fullName || 'U')
-              .trim()
-              .split(/\s+/)
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((p) => p[0].toUpperCase())
-              .join('')}
-          </div>
+            <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#5368EA] to-[#8069EA] text-white flex items-center justify-center text-[11px] font-semibold tracking-wide">
+              {computeInitials(user?.fullName, 'P')}
+            </span>
+            <span className="hidden sm:inline text-xs font-medium text-[#171A2E]">
+              Personal Profile
+            </span>
+          </button>
+
+          {/* Company Profile */}
+          <button
+            type="button"
+            onClick={() => setProfileModal('company')}
+            className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-[#E9EAF2] bg-[#FAFBFF] hover:bg-white hover:border-[#5368EA]/40 transition-colors"
+          >
+            <span className="w-7 h-7 rounded-full bg-[#171A2E] text-white flex items-center justify-center text-[11px] font-semibold tracking-wide">
+              {computeInitials(getCompanyLabelForInitials(), 'CO')}
+            </span>
+            <span className="hidden sm:inline text-xs font-medium text-[#171A2E]">
+              Company Profile
+            </span>
+          </button>
+
           <button
             onClick={handleLogout}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#68738A] hover:text-[#171A2E] px-3 py-1.5 rounded-full border border-[#E9EAF2] hover:bg-[#FAFBFF] transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Logout</span>
+            <span className="hidden sm:inline">Logout</span>
           </button>
         </div>
       </header>
 
       <div className="max-w-6xl w-full mx-auto px-6 sm:px-8 py-8 flex-1 flex flex-col md:flex-row gap-8">
-        {/* Workspace Navigation */}
+        {/* LEFT SIDE: PITCH DECK EVALUATION + DROPDOWN */}
         <aside className="w-full md:w-64 flex-shrink-0">
-          <div className="bg-white rounded-2xl border border-[#E9EAF2] p-2 space-y-1">
-            <button
-              onClick={() => setActiveSection('frs')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors text-left ${
-                activeSection === 'frs'
-                  ? 'bg-[#DDEBFF]/60 text-[#5368EA]'
-                  : 'text-[#68738A] hover:bg-[#FAFBFF] hover:text-[#171A2E]'
-              }`}
+          <div className="bg-white rounded-2xl border border-[#E9EAF2] p-4 space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#171A2E]">Pitch Deck Evaluation</h2>
+            <select
+              value={activeSection}
+              onChange={(e) =>
+                setActiveSection(e.target.value as 'frs' | 'strategy' | 'competitors')
+              }
+              aria-label="Pitch Deck Evaluation"
+              className="w-full px-3 py-2.5 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-xs font-medium text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
             >
-              <Sparkles className="w-4 h-4" />
-              <span>Pitch Deck &amp; FRS</span>
-            </button>
-            <button
-              onClick={() => setActiveSection('strategy')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors text-left ${
-                activeSection === 'strategy'
-                  ? 'bg-[#DDEBFF]/60 text-[#5368EA]'
-                  : 'text-[#68738A] hover:bg-[#FAFBFF] hover:text-[#171A2E]'
-              }`}
-            >
-              <Layers className="w-4 h-4" />
-              <span>Deck Creation &amp; Strategy</span>
-            </button>
-            <button
-              onClick={() => setActiveSection('competitors')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors text-left ${
-                activeSection === 'competitors'
-                  ? 'bg-[#DDEBFF]/60 text-[#5368EA]'
-                  : 'text-[#68738A] hover:bg-[#FAFBFF] hover:text-[#171A2E]'
-              }`}
-            >
-              <Search className="w-4 h-4" />
-              <span>Competitors &amp; Solution AI</span>
-            </button>
+              <option value="frs">Pitch Deck &amp; FRS</option>
+              <option value="strategy">Deck Creation &amp; Strategy</option>
+              <option value="competitors">Competitors &amp; Solution AI</option>
+            </select>
           </div>
         </aside>
 
@@ -548,15 +639,11 @@ export default function StartupDashboardPage() {
           {/* SECTION 1: PITCH DECK UPLOAD & FUNDABILITY READINESS SCORE (FRS) */}
           {activeSection === 'frs' && (
             <div className="space-y-6">
-              {/* Automatic Pitch Deck Upload */}
+              {/* Pitch Deck Upload */}
               <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 sm:p-8">
-                <h1 className="text-xl font-semibold text-[#171A2E]">
-                  {frs ? 'Pitch Deck Uploaded' : 'Upload Your Pitch Deck'}
+                <h1 className="text-xl font-semibold text-[#171A2E] mb-5">
+                  Upload Your Pitch Deck
                 </h1>
-                <p className="text-sm text-[#68738A] mt-1 mb-5">
-                  Upload your PDF pitch deck. WaoU AI automatically extracts your Company Name and
-                  Company Logo and computes your Fundability Readiness Score (FRS).
-                </p>
 
                 {uploadError && (
                   <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
@@ -1221,6 +1308,159 @@ export default function StartupDashboardPage() {
           )}
         </main>
       </div>
+
+      {/* PERSONAL PROFILE MODAL */}
+      {profileModal === 'personal' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#171A2E]/30 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-[#E9EAF2] w-full max-w-md p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-[#171A2E]">Personal Profile</h3>
+              <button
+                type="button"
+                onClick={() => setProfileModal(null)}
+                className="p-1 text-[#68738A] hover:text-[#171A2E]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSavePersonalProfile} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-[#171A2E] mb-1">Name</label>
+                <input
+                  type="text"
+                  required
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                  LinkedIn Profile
+                </label>
+                <input
+                  type="url"
+                  value={editLinkedin}
+                  onChange={(e) => setEditLinkedin(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                  Mobile Number
+                </label>
+                <input
+                  type="tel"
+                  value={editMobile}
+                  onChange={(e) => setEditMobile(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="w-full btn-waou-gradient py-2.5 text-xs"
+              >
+                {savingProfile ? 'Saving...' : 'Save Personal Profile'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* COMPANY PROFILE MODAL */}
+      {profileModal === 'company' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#171A2E]/30 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-[#E9EAF2] w-full max-w-md p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-[#171A2E]">Company Profile</h3>
+              <button
+                type="button"
+                onClick={() => setProfileModal(null)}
+                className="p-1 text-[#68738A] hover:text-[#171A2E]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveCompanyProfile} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                  Company Name
+                </label>
+                <input
+                  type="text"
+                  value={editCompanyName}
+                  onChange={(e) => setEditCompanyName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                  Company Details
+                </label>
+                <textarea
+                  rows={2}
+                  value={editCompanyDetails}
+                  onChange={(e) => setEditCompanyDetails(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                  Website URL
+                </label>
+                <input
+                  type="url"
+                  value={editWebsiteUrl}
+                  onChange={(e) => setEditWebsiteUrl(e.target.value)}
+                  placeholder="https://yourcompany.com"
+                  className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                  Upload Company Logo
+                </label>
+                <input
+                  type="file"
+                  accept="image/*,.svg"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === 'string') {
+                        setEditCompanyLogoUrl(reader.result);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                  className="w-full text-xs text-[#68738A]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="w-full btn-waou-gradient py-2.5 text-xs"
+              >
+                {savingProfile ? 'Saving...' : 'Save Company Profile'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

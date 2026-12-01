@@ -75,32 +75,32 @@ export default function HomePage() {
           {/* LEFT SIDE */}
           <div className="lg:col-span-7 text-left space-y-5">
             <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] xl:text-[3.85rem] font-bold text-[#171A2E] tracking-[-0.03em] leading-[1.08]">
-              Raise Faster, Meet The Right Investors.
+              Raise Faster, Meet The Right Investor.
             </h1>
 
             <p className="text-lg sm:text-xl font-medium text-[#68738A]">
-              Get Started for Free
+              Register for Free
             </p>
 
-            {/* EXACTLY THREE SEPARATE BUTTONS IN ORDER */}
-            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3.5 pt-2">
+            {/* EXACTLY THREE BUTTONS IN ONE HORIZONTAL ROW */}
+            <div className="flex flex-row flex-wrap items-center gap-3 pt-2">
               <Link
                 href="/auth/startup/register"
-                className="btn-waou-gradient px-6 py-3.5 text-sm font-medium text-center"
+                className="btn-waou-gradient px-5 sm:px-6 py-3.5 text-sm font-medium text-center whitespace-nowrap"
               >
-                Register as Startup/MSME
+                Startup / MSMEs
               </Link>
               <Link
                 href="/auth/investor/register"
-                className="btn-waou-outline px-6 py-3.5 text-sm font-medium text-center shadow-xs"
+                className="btn-waou-outline px-5 sm:px-6 py-3.5 text-sm font-medium text-center shadow-xs whitespace-nowrap"
               >
-                Register as Investor/Lender
+                Investor / Lender
               </Link>
               <Link
                 href="/auth/enabler/register"
-                className="btn-waou-outline px-6 py-3.5 text-sm font-medium text-center shadow-xs"
+                className="btn-waou-outline px-5 sm:px-6 py-3.5 text-sm font-medium text-center shadow-xs whitespace-nowrap"
               >
-                Register as Ecosystem Enablers
+                Ecosystem Enablers
               </Link>
             </div>
           </div>
