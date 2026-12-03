@@ -12,6 +12,7 @@ export interface UserRecord {
   // Startup / MSME fields
   linkedinProfile?: string;
   mobileNumber?: string;
+  personalAvatarUrl?: string;
   companyDetails?: string;
   hasWebsite?: boolean;
   websiteUrl?: string;

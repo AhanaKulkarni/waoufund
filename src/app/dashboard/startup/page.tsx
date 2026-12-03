@@ -32,6 +32,7 @@ interface StartupUser {
   email: string;
   linkedinProfile?: string;
   mobileNumber?: string;
+  personalAvatarUrl?: string;
   companyName?: string;
   companyLogoUrl?: string;
   companyDetails?: string;
@@ -109,6 +110,7 @@ export default function StartupDashboardPage() {
   const [editLinkedin, setEditLinkedin] = useState('');
   const [editMobile, setEditMobile] = useState('');
   const [editEmail, setEditEmail] = useState('');
+  const [editPersonalAvatarUrl, setEditPersonalAvatarUrl] = useState('');
   const [editCompanyName, setEditCompanyName] = useState('');
   const [editCompanyDetails, setEditCompanyDetails] = useState('');
   const [editWebsiteUrl, setEditWebsiteUrl] = useState('');
@@ -199,6 +201,7 @@ export default function StartupDashboardPage() {
         setEditLinkedin(meData.user.linkedinProfile || '');
         setEditMobile(meData.user.mobileNumber || '');
         setEditEmail(meData.user.email || '');
+        setEditPersonalAvatarUrl(meData.user.personalAvatarUrl || '');
         setEditCompanyName(meData.user.companyName || '');
         setEditCompanyDetails(meData.user.companyDetails || '');
         setEditWebsiteUrl(meData.user.websiteUrl || '');
@@ -314,6 +317,7 @@ export default function StartupDashboardPage() {
           linkedinProfile: editLinkedin,
           mobileNumber: editMobile,
           email: editEmail,
+          personalAvatarUrl: editPersonalAvatarUrl,
         }),
       });
       const data = await res.json();
@@ -662,9 +666,9 @@ export default function StartupDashboardPage() {
   return (
     <div className="min-h-screen bg-[#FAFBFF] text-[#171A2E] flex flex-col">
       {/* Header */}
-      <header className="bg-white border-b border-[#E9EAF2] px-4 sm:px-8 h-16 flex items-center justify-between sticky top-0 z-30 gap-3">
+      <header className="relative bg-white border-b border-[#E9EAF2] px-4 sm:px-8 h-16 flex items-center justify-between sticky top-0 z-30">
         {/* TOP-LEFT: WaoU Fund Brand Logo (NEVER replaced by uploaded company logo) */}
-        <div className="flex items-center flex-shrink-0">
+        <div className="flex items-center flex-shrink-0 relative z-10">
           <Link href="/" className="flex items-center">
             <Image
               src="/waou-logo.png"
@@ -677,17 +681,17 @@ export default function StartupDashboardPage() {
           </Link>
         </div>
 
-        {/* CENTRE HEADER: FRS prominently centered after evaluation */}
-        <div className="flex-1 flex justify-center">
+        {/* EXACT HORIZONTAL CENTRE OF ENTIRE VIEWPORT INSIDE NAVBAR: FRS */}
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           {frs && (
-            <div className="px-4 py-1.5 rounded-full bg-[#DDEBFF]/60 border border-[#5368EA]/30 text-sm sm:text-base font-bold text-[#171A2E] tracking-tight">
+            <div className="pointer-events-auto px-4 py-1.5 rounded-full bg-[#DDEBFF]/60 border border-[#5368EA]/30 text-sm sm:text-base font-bold text-[#171A2E] tracking-tight">
               FRS: <span className="text-[#5368EA]">{frs.overallScore} / 100</span>
             </div>
           )}
         </div>
 
         {/* TOP-RIGHT PROFILE CONTROLS: PERSONAL PROFILE & COMPANY PROFILE */}
-        <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0 relative z-10">
           {/* Personal Profile */}
           <button
             type="button"
@@ -697,9 +701,19 @@ export default function StartupDashboardPage() {
             }}
             className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-[#E9EAF2] bg-[#FAFBFF] hover:bg-white hover:border-[#5368EA]/40 transition-colors"
           >
-            <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#5368EA] to-[#8069EA] text-white flex items-center justify-center text-[11px] font-semibold tracking-wide">
-              {computeInitials(user?.fullName, 'P')}
-            </span>
+            {user?.personalAvatarUrl ? (
+              <Image
+                src={user.personalAvatarUrl}
+                alt={user.fullName || 'Personal Profile'}
+                width={28}
+                height={28}
+                className="w-7 h-7 rounded-full object-cover border border-[#E9EAF2]"
+              />
+            ) : (
+              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#5368EA] to-[#8069EA] text-white flex items-center justify-center text-[11px] font-semibold tracking-wide">
+                {computeInitials(user?.fullName, 'P')}
+              </span>
+            )}
             <span className="hidden xl:inline text-xs font-medium text-[#171A2E]">
               Personal Profile
             </span>
@@ -1612,6 +1626,45 @@ export default function StartupDashboardPage() {
                   className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                  Personal Profile Picture
+                </label>
+                {editPersonalAvatarUrl && (
+                  <div className="mb-2 flex items-center gap-2.5">
+                    <Image
+                      src={editPersonalAvatarUrl}
+                      alt="Personal Profile Picture"
+                      width={36}
+                      height={36}
+                      className="w-9 h-9 rounded-full object-cover border border-[#E9EAF2]"
+                    />
+                    <span className="text-[11px] text-[#68738A]">Saved profile picture</span>
+                  </div>
+                )}
+                <input
+                  type="file"
+                  accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                  onChange={(e) => {
+                    setProfileError(null);
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (!isAllowedLogoFile(file)) {
+                      e.target.value = '';
+                      setProfileError('Unsupported image format. Please upload PNG, JPG, or JPEG.');
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === 'string') {
+                        setEditPersonalAvatarUrl(reader.result);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                  className="w-full text-xs text-[#68738A]"
+                />
+              </div>
               <button
                 type="submit"
                 disabled={savingProfile}
@@ -1658,13 +1711,13 @@ export default function StartupDashboardPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
-                  Company Details (One Pager)
+                  Company Details (One Liner)
                 </label>
-                <textarea
-                  rows={3}
+                <input
+                  type="text"
                   value={editCompanyDetails}
                   onChange={(e) => setEditCompanyDetails(e.target.value)}
-                  placeholder="Briefly describe about your company in less than 150 words"
+                  placeholder="Briefly describe your company in one line."
                   className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm placeholder:text-[#68738A]/70"
                 />
               </div>

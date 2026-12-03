@@ -67,6 +67,9 @@ export async function PATCH(request: Request) {
     if (typeof body.email === 'string' && body.email.trim()) {
       record.email = body.email.trim().toLowerCase();
     }
+    if (typeof body.personalAvatarUrl === 'string') {
+      record.personalAvatarUrl = body.personalAvatarUrl;
+    }
 
     // Company Profile fields
     if (typeof body.companyName === 'string') {
