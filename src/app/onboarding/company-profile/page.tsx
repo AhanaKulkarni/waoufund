@@ -35,6 +35,18 @@ export default function CompanyProfileOnboardingPage() {
           router.push('/auth/startup/login');
           return;
         }
+        if (typeof data.user.hasWebsite === 'boolean') {
+          setHasWebsite(data.user.hasWebsite);
+        }
+        if (data.user.companyWebsite) {
+          setWebsiteUrl(data.user.companyWebsite);
+        }
+        if (typeof data.user.hasLogo === 'boolean') {
+          setHasLogo(data.user.hasLogo);
+        }
+        if (data.user.companyLogoUrl) {
+          setCompanyLogoUrl(data.user.companyLogoUrl);
+        }
       } catch {
         router.push('/auth/startup/login');
       } finally {
@@ -266,7 +278,7 @@ export default function CompanyProfileOnboardingPage() {
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <>
-                  <span>Upload Your Deck</span>
+                  <span>Continue — Upload Your Deck</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -284,12 +296,22 @@ export default function CompanyProfileOnboardingPage() {
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <>
-                  <span>Create Your Deck</span>
+                  <span>Continue — Create Your Deck</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
           )}
+
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="btn-waou-outline py-2.5 px-4 text-xs font-semibold"
+            >
+              Back
+            </button>
+          </div>
         </div>
       </div>
     </AuthCardShell>

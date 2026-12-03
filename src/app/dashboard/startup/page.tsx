@@ -22,9 +22,36 @@ import {
   Send,
   MessageSquare,
   Bot,
+  ChevronDown,
+  ChevronUp,
+  ArrowRight,
+  UserPlus,
 } from 'lucide-react';
 import { isValidWebsiteUrl, isAllowedLogoFile, isAllowedDeckFile } from '@/lib/validation';
 import FrsMeter from '@/components/FrsMeter';
+import AddTeamDetailsModal from '@/components/AddTeamDetailsModal';
+import {
+  GuidedPitchDeckReview,
+  ConceptNoteView,
+  WebsiteEvaluationView,
+  FinancialValuationView,
+  DueDiligenceView,
+  MockInterviewView,
+  WaouEmailOutlookView,
+} from '@/components/WorkflowBlocks';
+import {
+  PITCH_DECK_SECTIONS,
+  CONCEPT_NOTE_SECTIONS,
+  FINANCIAL_VALUATION_SECTIONS,
+} from '@/lib/iteration4Data';
+import type {
+  TeamInviteRecord,
+  WebsiteEvalState,
+  DueDiligenceUploadRecord,
+  DueDiligenceEvalResult,
+  MockInterviewState,
+  OutreachEmailRecord,
+} from '@/lib/store';
 
 interface StartupUser {
   id: string;
@@ -104,6 +131,42 @@ export default function StartupDashboardPage() {
   const [user, setUser] = useState<StartupUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeSection, setActiveSection] = useState<'frs' | 'strategy' | 'competitors'>('frs');
+
+  // Iteration 4: 7-block left sidebar + workspace state
+  type WorkflowBlockId =
+    | 'pitch_deck'
+    | 'concept_note'
+    | 'website_eval'
+    | 'financial_valuation'
+    | 'due_diligence'
+    | 'mock_interview'
+    | 'waou_email';
+
+  const [activeBlock, setActiveBlock] = useState<WorkflowBlockId>('pitch_deck');
+  const [expandedBlock, setExpandedBlock] = useState<WorkflowBlockId | null>('pitch_deck');
+  const [teamModalOpen, setTeamModalOpen] = useState(false);
+  const [teamInvites, setTeamInvites] = useState<TeamInviteRecord[]>([]);
+  const [pitchDeckSections, setPitchDeckSections] = useState<Record<string, string>>({});
+  const [guidedReviewStep, setGuidedReviewStep] = useState<number | null>(null);
+  const [conceptNote, setConceptNote] = useState<Record<string, string>>({});
+  const [websiteEval, setWebsiteEval] = useState<WebsiteEvalState>({
+    hasWebsite: null,
+    websiteUrl: '',
+    websiteCreationNotes: '',
+  });
+  const [financialValuation, setFinancialValuation] = useState<Record<string, string>>({});
+  const [dueDiligenceUploads, setDueDiligenceUploads] = useState<
+    Record<string, DueDiligenceUploadRecord>
+  >({});
+  const [dueDiligenceEval, setDueDiligenceEval] = useState<DueDiligenceEvalResult | null>(null);
+  const [mockInterview, setMockInterview] = useState<MockInterviewState>({
+    hasGiven: null,
+    feedback: '',
+    practiceNotes: '',
+  });
+  const [outreach, setOutreach] = useState<OutreachEmailRecord[]>([]);
+  const [savingWorkspace, setSavingWorkspace] = useState(false);
+  const [evaluatingDd, setEvaluatingDd] = useState(false);
 
   // Top-right profile modals state
   const [profileModal, setProfileModal] = useState<'personal' | 'company' | null>(null);
@@ -215,12 +278,31 @@ export default function StartupDashboardPage() {
           setActiveSection(tabParam);
         }
 
-        const [frsRes, stratRes, groupRes, assistantRes] = await Promise.all([
+        const [frsRes, stratRes, groupRes, assistantRes, workspaceRes, ddRes] = await Promise.all([
           fetch('/api/deck/evaluate'),
           fetch('/api/strategy'),
           fetch('/api/chat/group'),
           fetch('/api/chat/assistant'),
+          fetch('/api/workspace'),
+          fetch('/api/due-diligence'),
         ]);
+
+        if (workspaceRes.ok) {
+          const wsData = await workspaceRes.json();
+          if (wsData.pitchDeckSections) setPitchDeckSections(wsData.pitchDeckSections);
+          if (wsData.conceptNote) setConceptNote(wsData.conceptNote);
+          if (wsData.websiteEval) setWebsiteEval(wsData.websiteEval);
+          if (wsData.financialValuation) setFinancialValuation(wsData.financialValuation);
+          if (wsData.mockInterview) setMockInterview(wsData.mockInterview);
+          if (Array.isArray(wsData.outreach)) setOutreach(wsData.outreach);
+          if (Array.isArray(wsData.teamInvites)) setTeamInvites(wsData.teamInvites);
+        }
+
+        if (ddRes.ok) {
+          const ddData = await ddRes.json();
+          if (ddData.uploads) setDueDiligenceUploads(ddData.uploads);
+          if (ddData.evaluation) setDueDiligenceEval(ddData.evaluation);
+        }
 
         if (groupRes.ok) {
           const gData = await groupRes.json();
@@ -654,6 +736,138 @@ export default function StartupDashboardPage() {
     }
   };
 
+  const handleSavePitchSection = async (sectionId: string, value: string) => {
+    setSavingWorkspace(true);
+    try {
+      const updated = { ...pitchDeckSections, [sectionId]: value };
+      setPitchDeckSections(updated);
+      await fetch('/api/workspace', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pitchDeckSections: { [sectionId]: value } }),
+      });
+    } finally {
+      setSavingWorkspace(false);
+    }
+  };
+
+  const handleSaveConceptNote = async (updated: Record<string, string>) => {
+    setSavingWorkspace(true);
+    try {
+      const res = await fetch('/api/workspace', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conceptNote: updated }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setConceptNote(data.conceptNote || updated);
+      }
+    } finally {
+      setSavingWorkspace(false);
+    }
+  };
+
+  const handleSaveWebsiteEval = async (updated: WebsiteEvalState) => {
+    setSavingWorkspace(true);
+    try {
+      const res = await fetch('/api/workspace', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ websiteEval: updated }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setWebsiteEval(data.websiteEval || updated);
+      }
+    } finally {
+      setSavingWorkspace(false);
+    }
+  };
+
+  const handleSaveFinancialValuation = async (updated: Record<string, string>) => {
+    setSavingWorkspace(true);
+    try {
+      const res = await fetch('/api/workspace', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ financialValuation: updated }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setFinancialValuation(data.financialValuation || updated);
+      }
+    } finally {
+      setSavingWorkspace(false);
+    }
+  };
+
+  const handleUploadDdItem = async (itemId: string, fileName: string) => {
+    const res = await fetch('/api/due-diligence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId, fileName }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setDueDiligenceUploads(data.uploads || {});
+    }
+  };
+
+  const handleEvaluateDd = async () => {
+    setEvaluatingDd(true);
+    try {
+      const res = await fetch('/api/due-diligence', { method: 'PUT' });
+      if (res.ok) {
+        const data = await res.json();
+        setDueDiligenceEval(data.evaluation || null);
+      }
+    } finally {
+      setEvaluatingDd(false);
+    }
+  };
+
+  const handleSaveMockInterview = async (updated: MockInterviewState) => {
+    setSavingWorkspace(true);
+    try {
+      const res = await fetch('/api/workspace', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mockInterview: updated }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setMockInterview(data.mockInterview || updated);
+      }
+    } finally {
+      setSavingWorkspace(false);
+    }
+  };
+
+  const handleSubmitOutreach = async (entry: {
+    investorName: string;
+    investorFirm: string;
+    investorEmail: string;
+    subject: string;
+    body: string;
+  }) => {
+    setSavingWorkspace(true);
+    try {
+      const res = await fetch('/api/workspace', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outreachEntry: entry }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to submit outreach.');
+      }
+      setOutreach(data.outreach || []);
+    } finally {
+      setSavingWorkspace(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAFBFF] flex items-center justify-center">
@@ -682,20 +896,28 @@ export default function StartupDashboardPage() {
           </Link>
         </div>
 
-        {/* EXACT HORIZONTAL CENTRE OF ENTIRE VIEWPORT INSIDE NAVBAR: [METER GRAPHIC] FRS XX / 100 */}
+        {/* EXACT HORIZONTAL CENTRE OF ENTIRE VIEWPORT INSIDE NAVBAR: [METER GRAPHIC] PES XX / 100 */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           {frs && (
             <div className="pointer-events-auto inline-flex items-center gap-2.5 px-4 py-1 rounded-full bg-[#FAFBFF] border border-[#E9EAF2] shadow-xs">
               <FrsMeter score={frs.overallScore} size="sm" />
               <span className="text-sm sm:text-base font-bold text-[#171A2E] tracking-tight whitespace-nowrap">
-                FRS <span className="text-[#5368EA] ml-1">{frs.overallScore} / 100</span>
+                PES <span className="text-[#5368EA] ml-1">{frs.overallScore} / 100</span>
               </span>
             </div>
           )}
         </div>
 
-        {/* TOP-RIGHT PROFILE CONTROLS: PERSONAL PROFILE & COMPANY PROFILE */}
+        {/* TOP-RIGHT PROFILE CONTROLS: ADD TEAM DETAILS, PERSONAL PROFILE & COMPANY PROFILE */}
         <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0 relative z-10">
+          <button
+            type="button"
+            onClick={() => setTeamModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#5368EA]/30 bg-[#DDEBFF]/40 hover:bg-[#DDEBFF]/70 text-xs font-semibold text-[#5368EA] transition-colors"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Add Team Details</span>
+          </button>
           {/* Personal Profile */}
           <button
             type="button"
@@ -762,35 +984,198 @@ export default function StartupDashboardPage() {
 
       {/* THREE-PANEL WORKSPACE LAYOUT */}
       <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 flex flex-col lg:flex-row gap-6">
-        {/* LEFT PANEL — PITCH DECK EVALUATION AT EXTREME LEFT */}
-        <aside className="w-full lg:w-64 flex-shrink-0">
-          <div className="bg-white rounded-2xl border border-[#E9EAF2] p-4 space-y-3">
-            <h2 className="text-base font-semibold text-[#171A2E]">Pitch Deck Evaluation</h2>
-            <select
-              value={activeSection}
-              onChange={(e) =>
-                setActiveSection(e.target.value as 'frs' | 'strategy' | 'competitors')
-              }
-              aria-label="Pitch Deck Evaluation"
-              className="w-full px-3 py-2.5 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm font-medium text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
-            >
-              <option value="frs">Pitch Deck &amp; FRS</option>
-              <option value="strategy">Deck Creation &amp; Strategy</option>
-              <option value="competitors">Competitors &amp; Solution AI</option>
-            </select>
+        {/* LEFT PANEL — EXACTLY 7 WORKFLOW BLOCKS */}
+        <aside className="w-full lg:w-72 flex-shrink-0">
+          <div className="bg-white rounded-2xl border border-[#E9EAF2] p-3.5 space-y-2">
+            {(
+              [
+                {
+                  id: 'pitch_deck' as const,
+                  title: 'Pitch Deck Evaluation',
+                  subItems: PITCH_DECK_SECTIONS.map((s) => s.label),
+                },
+                {
+                  id: 'concept_note' as const,
+                  title: 'Concept Note',
+                  subItems: CONCEPT_NOTE_SECTIONS.map((s) => s.label),
+                },
+                {
+                  id: 'website_eval' as const,
+                  title: 'Website Evaluation',
+                  subItems: ['Do You Have a Website?', 'Website Creation'],
+                },
+                {
+                  id: 'financial_valuation' as const,
+                  title: 'Financial Forecast and Tentative Valuation',
+                  subItems: FINANCIAL_VALUATION_SECTIONS.map((s) => s.label),
+                },
+                {
+                  id: 'due_diligence' as const,
+                  title: 'Due Diligence',
+                  subItems: [],
+                },
+                {
+                  id: 'mock_interview' as const,
+                  title: 'Mock Interview',
+                  subItems: [],
+                },
+                {
+                  id: 'waou_email' as const,
+                  title: 'WaoU Email Outlook',
+                  subItems: [],
+                },
+              ] as const
+            ).map((block) => {
+              const isActive = activeBlock === block.id;
+              const isExpanded = expandedBlock === block.id;
+              return (
+                <div
+                  key={block.id}
+                  className={`rounded-xl border transition-colors ${
+                    isActive
+                      ? 'border-[#5368EA]/50 bg-[#DDEBFF]/25'
+                      : 'border-[#E9EAF2] bg-[#FAFBFF]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveBlock(block.id);
+                      if (block.id === 'pitch_deck') {
+                        setActiveSection('frs');
+                      }
+                      setExpandedBlock((prev) =>
+                        prev === block.id && block.subItems.length > 0 ? null : block.id
+                      );
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left"
+                  >
+                    <span
+                      className={`text-xs font-semibold ${
+                        isActive ? 'text-[#5368EA]' : 'text-[#171A2E]'
+                      }`}
+                    >
+                      {block.title}
+                    </span>
+                    {block.subItems.length > 0 &&
+                      (isExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5 text-[#68738A] flex-shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 text-[#68738A] flex-shrink-0" />
+                      ))}
+                  </button>
+
+                  {isExpanded && block.subItems.length > 0 && (
+                    <div className="px-3 pb-2.5 space-y-1 border-t border-[#E9EAF2]/80 pt-2 max-h-56 overflow-y-auto">
+                      {block.subItems.map((sub, idx) => (
+                        <button
+                          key={sub}
+                          type="button"
+                          onClick={() => {
+                            setActiveBlock(block.id);
+                            if (block.id === 'pitch_deck') {
+                              setActiveSection('frs');
+                              setGuidedReviewStep(idx);
+                            }
+                          }}
+                          className="w-full text-left text-[11px] text-[#475569] hover:text-[#5368EA] py-0.5 truncate block"
+                        >
+                          {idx + 1}. {sub}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </aside>
 
         {/* CENTRE PANEL — MAIN WORKSPACE */}
         <main className="flex-1 min-w-0 space-y-6">
-          {/* SECTION 1: PITCH DECK UPLOAD & FUNDABILITY READINESS SCORE (FRS) */}
-          {activeSection === 'frs' && (
+          {activeBlock === 'concept_note' && (
+            <ConceptNoteView
+              conceptNote={conceptNote}
+              onSave={handleSaveConceptNote}
+              saving={savingWorkspace}
+              onBack={() => setActiveBlock('pitch_deck')}
+            />
+          )}
+
+          {activeBlock === 'website_eval' && (
+            <WebsiteEvaluationView
+              websiteEval={websiteEval}
+              onSave={handleSaveWebsiteEval}
+              saving={savingWorkspace}
+              onBack={() => setActiveBlock('pitch_deck')}
+            />
+          )}
+
+          {activeBlock === 'financial_valuation' && (
+            <FinancialValuationView
+              financialValuation={financialValuation}
+              onSave={handleSaveFinancialValuation}
+              saving={savingWorkspace}
+              onBack={() => setActiveBlock('pitch_deck')}
+            />
+          )}
+
+          {activeBlock === 'due_diligence' && (
+            <DueDiligenceView
+              uploads={dueDiligenceUploads}
+              evaluation={dueDiligenceEval}
+              onUploadItem={handleUploadDdItem}
+              onEvaluate={handleEvaluateDd}
+              evaluating={evaluatingDd}
+              onBack={() => setActiveBlock('pitch_deck')}
+            />
+          )}
+
+          {activeBlock === 'mock_interview' && (
+            <MockInterviewView
+              mockInterview={mockInterview}
+              onSave={handleSaveMockInterview}
+              saving={savingWorkspace}
+              onBack={() => setActiveBlock('pitch_deck')}
+            />
+          )}
+
+          {activeBlock === 'waou_email' && (
+            <WaouEmailOutlookView
+              outreach={outreach}
+              onSubmitOutreach={handleSubmitOutreach}
+              saving={savingWorkspace}
+              onBack={() => setActiveBlock('pitch_deck')}
+            />
+          )}
+
+          {/* BLOCK 1: PITCH DECK EVALUATION & GUIDED REVIEW */}
+          {activeBlock === 'pitch_deck' && activeSection === 'frs' && (
             <div className="space-y-6">
               {/* Pitch Deck Upload */}
               <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 sm:p-8">
-                <h1 className="text-xl font-semibold text-[#171A2E] mb-5">
-                  Upload Your Pitch Deck
-                </h1>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                  <h1 className="text-xl font-semibold text-[#171A2E]">
+                    Upload Your Pitch Deck
+                  </h1>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => router.push('/onboarding/company-profile')}
+                      className="btn-waou-outline px-3.5 py-2 text-xs font-semibold"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTeamModalOpen(true)}
+                      className="btn-waou-outline px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      Add Team Details
+                    </button>
+                  </div>
+                </div>
 
                 {uploadError && (
                   <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
@@ -831,17 +1216,17 @@ export default function StartupDashboardPage() {
                 </label>
               </div>
 
-              {/* FRS Display */}
+              {/* PES Display */}
               {frs && (
                 <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 sm:p-8 space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E9EAF2]">
                     <div>
                       <h2 className="text-lg font-semibold text-[#171A2E]">
-                        Fundability Readiness Score (FRS)
+                        Pitch Evaluation Score (PES)
                       </h2>
                       <p className="text-xs text-[#68738A] mt-1">
                         {frs.errorCount} error(s) / areas of improvement detected. Click any issue
-                        below to review and apply AI improvements one by one.
+                        below to review and apply improvements one by one.
                       </p>
                     </div>
                     <div className="flex items-center gap-4">
@@ -850,7 +1235,7 @@ export default function StartupDashboardPage() {
                           {frs.overallScore}
                           <span className="text-xs font-normal text-[#68738A]">/100</span>
                         </div>
-                        <div className="text-[0.65rem] text-[#68738A]">FRS Score</div>
+                        <div className="text-[0.65rem] text-[#68738A]">PES Score</div>
                       </div>
                       <div className="px-4 py-2 rounded-2xl bg-[#FAFBFF] border border-[#E9EAF2] text-center">
                         <div className="text-2xl font-bold text-amber-600">{frs.errorCount}</div>
@@ -949,11 +1334,76 @@ export default function StartupDashboardPage() {
                   )}
                 </div>
               )}
+
+              {/* 11 Pitch Deck Section Cards + Guided Page-by-Page Review */}
+              {guidedReviewStep !== null ? (
+                <GuidedPitchDeckReview
+                  sections={pitchDeckSections}
+                  activeStep={guidedReviewStep}
+                  onStepChange={setGuidedReviewStep}
+                  onSaveSection={handleSavePitchSection}
+                  onBackToOverview={() => setGuidedReviewStep(null)}
+                  saving={savingWorkspace}
+                />
+              ) : (
+                <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 sm:p-8 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-semibold text-[#171A2E]">
+                        Pitch Deck Sections (11-Step Review)
+                      </h2>
+                      <p className="text-xs text-[#68738A] mt-0.5">
+                        Review each section card or click Continue for guided page-by-page review.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setGuidedReviewStep(0)}
+                      className="btn-waou-gradient px-5 py-2.5 text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <span>Continue</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {PITCH_DECK_SECTIONS.map((sec, idx) => {
+                      const hasContent = Boolean(pitchDeckSections[sec.id]?.trim());
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => setGuidedReviewStep(idx)}
+                          className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] hover:bg-white hover:border-[#5368EA]/50 p-3.5 text-left transition-all"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-[#5368EA]">
+                              Slide {idx + 1}
+                            </span>
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                hasContent
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {hasContent ? 'Saved' : 'Pending'}
+                            </span>
+                          </div>
+                          <div className="text-xs font-semibold text-[#171A2E] mt-1">
+                            {sec.label}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {/* SECTION 2: PITCH DECK CREATION & STRATEGY WORKFLOW (5 STEPS ONLY — NO FINANCIAL FORECAST/RUNWAY) */}
-          {activeSection === 'strategy' && (
+          {activeBlock === 'pitch_deck' && activeSection === 'strategy' && (
             <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 sm:p-8 space-y-6">
               <div>
                 <h1 className="text-xl font-semibold text-[#171A2E]">
@@ -1261,7 +1711,7 @@ export default function StartupDashboardPage() {
           )}
 
           {/* SECTION 3: COMPETITOR ANALYSIS & AI SOLUTION IMPROVEMENT */}
-          {activeSection === 'competitors' && (
+          {activeBlock === 'pitch_deck' && activeSection === 'competitors' && (
             <div className="space-y-6">
               <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 sm:p-8 space-y-5">
                 <div>
@@ -1456,9 +1906,9 @@ export default function StartupDashboardPage() {
         </main>
 
         {/* RIGHT PANEL: INTERNAL TEAM CHAT (UPPER) + AI ASSISTANT (BELOW) */}
-        <aside className="w-full lg:w-80 flex-shrink-0 space-y-5">
+        <aside className="w-full lg:w-80 flex-shrink-0 space-y-5 lg:sticky lg:top-20 lg:self-start">
           {/* UPPER-RIGHT: INTERNAL GROUP CHAT (WHATSAPP-STYLE) */}
-          <div className="bg-white rounded-2xl border border-[#E9EAF2] flex flex-col h-72 overflow-hidden">
+          <div className="bg-white rounded-2xl border border-[#E9EAF2] flex flex-col h-96 overflow-hidden">
             <div className="px-4 py-3 border-b border-[#E9EAF2] bg-[#FAFBFF] flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-[#22C55E]" />
               <h3 className="text-xs font-semibold text-[#171A2E]">Internal Team Chat</h3>
@@ -1516,7 +1966,7 @@ export default function StartupDashboardPage() {
             <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#FAFBFF]/50">
               {assistantMessages.length === 0 ? (
                 <p className="text-[11px] text-[#68738A] text-center py-6">
-                  Ask the AI Assistant about your pitch deck or FRS.
+                  Ask the AI Assistant about your pitch deck or PES.
                 </p>
               ) : (
                 assistantMessages.map((msg) => (
@@ -1787,6 +2237,13 @@ export default function StartupDashboardPage() {
           </div>
         </div>
       )}
+
+      <AddTeamDetailsModal
+        open={teamModalOpen}
+        onClose={() => setTeamModalOpen(false)}
+        existingInvites={teamInvites}
+        onInvitesUpdated={(invites) => setTeamInvites(invites)}
+      />
     </div>
   );
 }

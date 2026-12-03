@@ -96,13 +96,13 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* RIGHT SIDE — FUNDABILITY READINESS SCORE (5 SEGMENTS + DYNAMIC NEEDLE + LABEL) */}
+          {/* RIGHT SIDE — PITCH EVALUATION SCORE (5 SEGMENTS + DYNAMIC NEEDLE + LABEL) */}
           <div className="lg:col-span-5 flex flex-col items-center lg:items-end justify-center">
             <div className="w-full max-w-[380px] xl:max-w-[410px] bg-white/95 border border-[#E9EAF2] rounded-3xl px-7 py-6 shadow-sm flex flex-col items-center gap-3">
               <FrsMeter score={75} size="lg" />
 
               <div className="text-sm sm:text-base font-semibold text-[#171A2E] tracking-tight text-center">
-                Fundability Readiness Score (FRS)
+                Pitch Evaluation Score (PES)
               </div>
             </div>
           </div>

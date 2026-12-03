@@ -152,23 +152,32 @@ export default function InvestorRegisterPage() {
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full btn-waou-gradient py-3 px-6 text-sm flex items-center justify-center gap-2 disabled:opacity-60 mt-2"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Creating Account...</span>
-            </>
-          ) : (
-            <>
-              <span>Create Account</span>
-              <ArrowRight className="w-4 h-4" />
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-3 mt-2">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="btn-waou-outline py-3 px-4 text-sm font-semibold"
+          >
+            Back
+          </button>
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex-1 btn-waou-gradient py-3 px-6 text-sm flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Creating Account...</span>
+              </>
+            ) : (
+              <>
+                <span>Continue</span>
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
+          </button>
+        </div>
 
         <p className="text-center text-xs text-[#68738A] pt-3">
           Already have an account?{' '}

@@ -114,6 +114,56 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+export interface TeamInviteRecord {
+  id: string;
+  name: string;
+  email: string;
+  linkedinProfile: string;
+  token: string;
+  accepted: boolean;
+  status: 'Sent' | 'Failed';
+  statusDetail: string;
+  invitedAt: string;
+}
+
+export interface WebsiteEvalState {
+  hasWebsite: boolean | null;
+  websiteUrl: string;
+  websiteCreationNotes: string;
+}
+
+export interface DueDiligenceUploadRecord {
+  itemId: string;
+  fileName: string;
+  uploadedAt: string;
+}
+
+export interface DueDiligenceEvalResult {
+  uploadedCount: number;
+  totalCount: number;
+  missingItems: string[];
+  feedback: string;
+  evaluatedAt: string;
+}
+
+export interface MockInterviewState {
+  hasGiven: boolean | null;
+  feedback: string;
+  practiceNotes: string;
+}
+
+export interface OutreachEmailRecord {
+  id: string;
+  investorName: string;
+  investorFirm: string;
+  investorEmail: string;
+  subject: string;
+  body: string;
+  controlledBy: string;
+  status: 'Queued for WaoU Team' | 'Sent by WaoU Team';
+  createdAt: string;
+}
+
 interface DatabaseSchema {
   users: UserRecord[];
   frsByUser: Record<string, FrsState>;
@@ -122,6 +172,15 @@ interface DatabaseSchema {
   waitlist: WaitlistRecord[];
   groupChatByUser: Record<string, ChatMessage[]>;
   assistantChatByUser: Record<string, ChatMessage[]>;
+  pitchDeckSectionsByUser: Record<string, Record<string, string>>;
+  conceptNoteByUser: Record<string, Record<string, string>>;
+  websiteEvalByUser: Record<string, WebsiteEvalState>;
+  financialValuationByUser: Record<string, Record<string, string>>;
+  dueDiligenceUploadsByUser: Record<string, Record<string, DueDiligenceUploadRecord>>;
+  dueDiligenceEvalByUser: Record<string, DueDiligenceEvalResult>;
+  mockInterviewByUser: Record<string, MockInterviewState>;
+  outreachByUser: Record<string, OutreachEmailRecord[]>;
+  teamInvitesByUser: Record<string, TeamInviteRecord[]>;
 }
 
 const DEFAULT_DB: DatabaseSchema = {
@@ -132,6 +191,15 @@ const DEFAULT_DB: DatabaseSchema = {
   waitlist: [],
   groupChatByUser: {},
   assistantChatByUser: {},
+  pitchDeckSectionsByUser: {},
+  conceptNoteByUser: {},
+  websiteEvalByUser: {},
+  financialValuationByUser: {},
+  dueDiligenceUploadsByUser: {},
+  dueDiligenceEvalByUser: {},
+  mockInterviewByUser: {},
+  outreachByUser: {},
+  teamInvitesByUser: {},
 };
 
 let memoryDb: DatabaseSchema | null = null;
@@ -158,6 +226,15 @@ export function readDb(): DatabaseSchema {
         waitlist: parsed.waitlist || [],
         groupChatByUser: parsed.groupChatByUser || {},
         assistantChatByUser: parsed.assistantChatByUser || {},
+        pitchDeckSectionsByUser: parsed.pitchDeckSectionsByUser || {},
+        conceptNoteByUser: parsed.conceptNoteByUser || {},
+        websiteEvalByUser: parsed.websiteEvalByUser || {},
+        financialValuationByUser: parsed.financialValuationByUser || {},
+        dueDiligenceUploadsByUser: parsed.dueDiligenceUploadsByUser || {},
+        dueDiligenceEvalByUser: parsed.dueDiligenceEvalByUser || {},
+        mockInterviewByUser: parsed.mockInterviewByUser || {},
+        outreachByUser: parsed.outreachByUser || {},
+        teamInvitesByUser: parsed.teamInvitesByUser || {},
       };
       return memoryDb;
     }
