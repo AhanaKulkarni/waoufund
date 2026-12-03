@@ -74,11 +74,11 @@ export default function HomePage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           {/* LEFT SIDE */}
           <div className="lg:col-span-7 text-left space-y-5">
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] xl:text-[3.85rem] font-bold text-[#171A2E] tracking-[-0.03em] leading-[1.08]">
+            <h1 className="text-4xl sm:text-5xl lg:text-[3.6rem] xl:text-[4.1rem] font-bold text-[#171A2E] tracking-[-0.03em] leading-[1.08]">
               Raise Faster, Meet The Right Investor.
             </h1>
 
-            <p className="text-lg sm:text-xl font-medium text-[#68738A]">
+            <p className="text-xl sm:text-2xl font-medium text-[#68738A]">
               Register for Free
             </p>
 
@@ -86,19 +86,19 @@ export default function HomePage() {
             <div className="flex flex-row flex-wrap items-center gap-3 pt-2">
               <Link
                 href="/auth/startup/register"
-                className="btn-waou-gradient px-5 sm:px-6 py-3.5 text-sm font-medium text-center whitespace-nowrap"
+                className="btn-waou-gradient px-6 py-3.5 text-sm sm:text-base font-medium text-center whitespace-nowrap"
               >
                 Startup / MSMEs
               </Link>
               <Link
                 href="/auth/investor/register"
-                className="btn-waou-outline px-5 sm:px-6 py-3.5 text-sm font-medium text-center shadow-xs whitespace-nowrap"
+                className="btn-waou-outline px-6 py-3.5 text-sm sm:text-base font-medium text-center shadow-xs whitespace-nowrap"
               >
                 Investor / Lender
               </Link>
               <Link
                 href="/auth/enabler/register"
-                className="btn-waou-outline px-5 sm:px-6 py-3.5 text-sm font-medium text-center shadow-xs whitespace-nowrap"
+                className="btn-waou-outline px-6 py-3.5 text-sm sm:text-base font-medium text-center shadow-xs whitespace-nowrap"
               >
                 Ecosystem Enablers
               </Link>
@@ -153,7 +153,7 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div className="text-sm font-semibold text-[#171A2E] tracking-tight text-center">
+              <div className="text-sm sm:text-base font-semibold text-[#171A2E] tracking-tight text-center">
                 Fundability Readiness Score (FRS)
               </div>
             </div>
@@ -163,7 +163,7 @@ export default function HomePage() {
         {/* 4. COMPACT WAITLIST SECTION */}
         <section className="bg-white/95 border border-[#E9EAF2] rounded-2xl px-6 py-4 shadow-xs">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-[#171A2E] whitespace-nowrap">
+            <h2 className="text-base font-semibold text-[#171A2E] whitespace-nowrap">
               Join the waitlist
             </h2>
 

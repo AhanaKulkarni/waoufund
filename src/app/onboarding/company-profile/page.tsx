@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Upload, AlertCircle, Loader2, ArrowRight } from 'lucide-react';
 import AuthCardShell from '@/components/AuthCardShell';
+import { isValidWebsiteUrl, isAllowedLogoFile } from '@/lib/validation';
 
 export default function CompanyProfileOnboardingPage() {
   const router = useRouter();
@@ -44,8 +45,18 @@ export default function CompanyProfileOnboardingPage() {
   }, [router]);
 
   const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setError(null);
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!isAllowedLogoFile(file)) {
+      e.target.value = '';
+      setCompanyLogoUrl('');
+      setLogoFileName('');
+      setError('Unsupported logo format. Please upload a PNG, JPG, or JPEG image.');
+      return;
+    }
+
     setLogoFileName(file.name);
     const reader = new FileReader();
     reader.onload = () => {
@@ -59,8 +70,13 @@ export default function CompanyProfileOnboardingPage() {
   const handleContinue = async (destination: 'upload' | 'create') => {
     setError(null);
 
-    if (hasWebsite === true && !websiteUrl.trim()) {
-      setError('Please enter your Website URL.');
+    if (hasWebsite === true && !isValidWebsiteUrl(websiteUrl)) {
+      setError('Please enter a valid Website URL (e.g. https://example.com or www.example.com).');
+      return;
+    }
+
+    if (hasLogo === true && !companyLogoUrl) {
+      setError('Please upload a PNG, JPG, or JPEG company logo.');
       return;
     }
 
@@ -149,10 +165,10 @@ export default function CompanyProfileOnboardingPage() {
             <div className="pt-1">
               <label className="block text-xs font-medium text-[#171A2E] mb-1">Website URL</label>
               <input
-                type="url"
+                type="text"
                 value={websiteUrl}
                 onChange={(e) => setWebsiteUrl(e.target.value)}
-                placeholder="https://yourcompany.com"
+                placeholder="https://example.com or www.example.com"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
               />
             </div>
@@ -197,13 +213,13 @@ export default function CompanyProfileOnboardingPage() {
             <label className="block border border-dashed border-[#E9EAF2] hover:border-[#5368EA]/50 rounded-xl p-4 bg-[#FAFBFF] text-center cursor-pointer transition-colors">
               <input
                 type="file"
-                accept="image/*,.svg"
+                accept=".png,.jpg,.jpeg,image/png,image/jpeg"
                 onChange={handleLogoFileChange}
                 className="hidden"
               />
               <div className="flex items-center justify-center gap-2 text-xs font-medium text-[#171A2E]">
                 <Upload className="w-4 h-4 text-[#5368EA]" />
-                <span>{logoFileName || 'Upload Company Logo'}</span>
+                <span>{logoFileName || 'Upload Company Logo (PNG, JPG, JPEG)'}</span>
               </div>
             </label>
           )}

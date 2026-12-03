@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser, signSessionToken, SESSION_COOKIE_NAME } from '@/lib/auth';
 import { readDb, writeDb, getDefaultStrategyState } from '@/lib/store';
+import { isValidWebsiteUrl } from '@/lib/validation';
 
 export async function PATCH(request: Request) {
   const user = getCurrentUser();
@@ -27,6 +28,31 @@ export async function PATCH(request: Request) {
     }
 
     const record = db.users[idx];
+
+    if (body.mode === 'personal') {
+      if (!body.fullName || !String(body.fullName).trim()) {
+        return NextResponse.json({ error: 'Name is required.' }, { status: 400 });
+      }
+      if (!body.linkedinProfile || !String(body.linkedinProfile).trim()) {
+        return NextResponse.json({ error: 'LinkedIn Profile is required.' }, { status: 400 });
+      }
+      if (!body.mobileNumber || !String(body.mobileNumber).trim()) {
+        return NextResponse.json({ error: 'Mobile Number is required.' }, { status: 400 });
+      }
+      const emailVal = String(body.email || '').trim().toLowerCase();
+      if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        return NextResponse.json({ error: 'Valid Email Address is required.' }, { status: 400 });
+      }
+    }
+
+    if (body.hasWebsite === true && body.websiteUrl !== undefined) {
+      if (!isValidWebsiteUrl(String(body.websiteUrl))) {
+        return NextResponse.json(
+          { error: 'Please enter a valid Website URL (e.g. https://example.com or www.example.com).' },
+          { status: 400 }
+        );
+      }
+    }
 
     // Personal Profile fields
     if (typeof body.fullName === 'string' && body.fullName.trim()) {

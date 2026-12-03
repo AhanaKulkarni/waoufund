@@ -174,17 +174,34 @@ export async function POST(request: Request) {
     if (contentType.includes('application/json')) {
       const body = await request.json();
       fileName = String(body.fileName || 'Pitch_Deck.pdf');
+      const lower = fileName.toLowerCase();
+      if (!lower.endsWith('.pdf') && !lower.endsWith('.ppt') && !lower.endsWith('.pptx')) {
+        return NextResponse.json(
+          { error: 'Unsupported file format. Please upload a PDF or PPT pitch deck.' },
+          { status: 400 }
+        );
+      }
       text = String(body.extractedText || '').slice(0, 18000);
     } else {
       const formData = await request.formData();
       const file = formData.get('deck');
 
       if (!file || !(file instanceof File)) {
-        return NextResponse.json({ error: 'Please upload a pitch deck PDF file.' }, { status: 400 });
+        return NextResponse.json(
+          { error: 'Please upload a pitch deck PDF or PPT file.' },
+          { status: 400 }
+        );
+      }
+      const lower = file.name.toLowerCase();
+      if (!lower.endsWith('.pdf') && !lower.endsWith('.ppt') && !lower.endsWith('.pptx')) {
+        return NextResponse.json(
+          { error: 'Unsupported file format. Please upload a PDF or PPT pitch deck.' },
+          { status: 400 }
+        );
       }
       if (file.size === 0 || file.size > 20 * 1024 * 1024) {
         return NextResponse.json(
-          { error: 'Pitch deck PDF must be between 1 byte and 20 MB.' },
+          { error: 'Pitch deck file must be between 1 byte and 20 MB.' },
           { status: 400 }
         );
       }
@@ -228,11 +245,21 @@ export async function POST(request: Request) {
     const db = readDb();
     db.frsByUser[user.id] = frsState;
 
-    // Auto-populate Company Profile with extracted Company Name & Company Logo
+    // Preserve already-uploaded company logo; only populate companyName if not already set
+    let finalLogoUrl = user.companyLogoUrl || '';
     const userIdx = db.users.findIndex((u) => u.id === user.id);
     if (userIdx !== -1) {
-      db.users[userIdx].companyName = extractedCompanyName;
-      db.users[userIdx].companyLogoUrl = extractedLogoUrl;
+      if (!db.users[userIdx].companyName) {
+        db.users[userIdx].companyName = extractedCompanyName;
+      }
+      if (db.users[userIdx].companyLogoUrl) {
+        finalLogoUrl = db.users[userIdx].companyLogoUrl || '';
+      } else {
+        db.users[userIdx].companyLogoUrl = extractedLogoUrl;
+        finalLogoUrl = extractedLogoUrl;
+      }
+    } else if (!finalLogoUrl) {
+      finalLogoUrl = extractedLogoUrl;
     }
 
     writeDb(db);
@@ -242,7 +269,7 @@ export async function POST(request: Request) {
       frs: frsState,
       extractedProfile: {
         companyName: extractedCompanyName,
-        companyLogoUrl: extractedLogoUrl,
+        companyLogoUrl: finalLogoUrl,
       },
     });
   } catch (err: unknown) {

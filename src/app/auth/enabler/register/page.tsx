@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, Loader2, ArrowRight } from 'lucide-react';
+import { AlertCircle, Loader2, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import AuthCardShell from '@/components/AuthCardShell';
 
 export default function EcosystemEnablerRegisterPage() {
@@ -12,6 +12,7 @@ export default function EcosystemEnablerRegisterPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [organizationName, setOrganizationName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,10 +49,7 @@ export default function EcosystemEnablerRegisterPage() {
   };
 
   return (
-    <AuthCardShell
-      heading="Register as Ecosystem Enablers"
-      subheading="Create your Consultant, Mentor, or Incubator account on WaoU Fund."
-    >
+    <AuthCardShell heading="Create Account" subheading="Ecosystem Enablers">
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
           <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
@@ -61,8 +59,11 @@ export default function EcosystemEnablerRegisterPage() {
         )}
 
         <div>
-          <label className="block text-xs font-medium text-[#171A2E] mb-1">Enabler Type</label>
+          <label className="block text-xs font-medium text-[#171A2E] mb-1">
+            Enabler Type <span className="text-red-500">*</span>
+          </label>
           <select
+            required
             value={enablerType}
             onChange={(e) =>
               setEnablerType(e.target.value as 'consultant' | 'mentor' | 'incubator')
@@ -76,7 +77,9 @@ export default function EcosystemEnablerRegisterPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#171A2E] mb-1">Full Name</label>
+          <label className="block text-xs font-medium text-[#171A2E] mb-1">
+            Full Name <span className="text-red-500">*</span>
+          </label>
           <input
             type="text"
             required
@@ -88,7 +91,9 @@ export default function EcosystemEnablerRegisterPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#171A2E] mb-1">Email Address</label>
+          <label className="block text-xs font-medium text-[#171A2E] mb-1">
+            Email Address <span className="text-red-500">*</span>
+          </label>
           <input
             type="email"
             required
@@ -100,16 +105,28 @@ export default function EcosystemEnablerRegisterPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#171A2E] mb-1">Password</label>
-          <input
-            type="password"
-            required
-            minLength={6}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Minimum 6 characters"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
-          />
+          <label className="block text-xs font-medium text-[#171A2E] mb-1">
+            Password <span className="text-red-500">*</span>
+          </label>
+          <div className="relative">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 6 characters"
+              className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#68738A] hover:text-[#171A2E]"
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
 
         <div>
@@ -137,7 +154,7 @@ export default function EcosystemEnablerRegisterPage() {
             </>
           ) : (
             <>
-              <span>Register as Ecosystem Enabler</span>
+              <span>Create Account</span>
               <ArrowRight className="w-4 h-4" />
             </>
           )}

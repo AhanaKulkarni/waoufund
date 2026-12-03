@@ -19,7 +19,11 @@ import {
   Mail,
   Wand2,
   X,
+  Send,
+  MessageSquare,
+  Bot,
 } from 'lucide-react';
+import { isValidWebsiteUrl, isAllowedLogoFile, isAllowedDeckFile } from '@/lib/validation';
 
 interface StartupUser {
   id: string;
@@ -110,6 +114,20 @@ export default function StartupDashboardPage() {
   const [editWebsiteUrl, setEditWebsiteUrl] = useState('');
   const [editCompanyLogoUrl, setEditCompanyLogoUrl] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  // Right Panel: Internal Group Chat & AI Assistant
+  const [groupMessages, setGroupMessages] = useState<
+    Array<{ id: string; senderName: string; senderRole: string; text: string; createdAt: string }>
+  >([]);
+  const [groupInput, setGroupInput] = useState('');
+  const [sendingGroup, setSendingGroup] = useState(false);
+
+  const [assistantMessages, setAssistantMessages] = useState<
+    Array<{ id: string; senderName: string; senderRole: string; text: string; createdAt: string }>
+  >([]);
+  const [assistantInput, setAssistantInput] = useState('');
+  const [sendingAssistant, setSendingAssistant] = useState(false);
 
   // Pitch Deck Upload & FRS
   const [frs, setFrs] = useState<FrsState | null>(null);
@@ -193,10 +211,21 @@ export default function StartupDashboardPage() {
           setActiveSection(tabParam);
         }
 
-        const [frsRes, stratRes] = await Promise.all([
+        const [frsRes, stratRes, groupRes, assistantRes] = await Promise.all([
           fetch('/api/deck/evaluate'),
           fetch('/api/strategy'),
+          fetch('/api/chat/group'),
+          fetch('/api/chat/assistant'),
         ]);
+
+        if (groupRes.ok) {
+          const gData = await groupRes.json();
+          setGroupMessages(gData.messages || []);
+        }
+        if (assistantRes.ok) {
+          const aData = await assistantRes.json();
+          setAssistantMessages(aData.messages || []);
+        }
 
         if (frsRes.ok) {
           const frsData = await frsRes.json();
@@ -255,12 +284,32 @@ export default function StartupDashboardPage() {
 
   const handleSavePersonalProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProfileError(null);
+
+    if (!editFullName.trim()) {
+      setProfileError('Name is required.');
+      return;
+    }
+    if (!editLinkedin.trim()) {
+      setProfileError('LinkedIn Profile is required.');
+      return;
+    }
+    if (!editMobile.trim()) {
+      setProfileError('Mobile Number is required.');
+      return;
+    }
+    if (!editEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) {
+      setProfileError('Please enter a valid Email Address.');
+      return;
+    }
+
     setSavingProfile(true);
     try {
       const res = await fetch('/api/profile', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          mode: 'personal',
           fullName: editFullName,
           linkedinProfile: editLinkedin,
           mobileNumber: editMobile,
@@ -268,7 +317,11 @@ export default function StartupDashboardPage() {
         }),
       });
       const data = await res.json();
-      if (res.ok && data.user) {
+      if (!res.ok) {
+        setProfileError(data.error || 'Failed to save Personal Profile.');
+        return;
+      }
+      if (data.user) {
         setUser(data.user);
         setProfileModal(null);
       }
@@ -279,6 +332,13 @@ export default function StartupDashboardPage() {
 
   const handleSaveCompanyProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProfileError(null);
+
+    if (editWebsiteUrl.trim() && !isValidWebsiteUrl(editWebsiteUrl)) {
+      setProfileError('Please enter a valid Website URL (e.g. https://example.com or www.example.com).');
+      return;
+    }
+
     setSavingProfile(true);
     try {
       const res = await fetch('/api/profile', {
@@ -293,7 +353,11 @@ export default function StartupDashboardPage() {
         }),
       });
       const data = await res.json();
-      if (res.ok && data.user) {
+      if (!res.ok) {
+        setProfileError(data.error || 'Failed to save Company Profile.');
+        return;
+      }
+      if (data.user) {
         setUser(data.user);
         setProfileModal(null);
       }
@@ -302,9 +366,54 @@ export default function StartupDashboardPage() {
     }
   };
 
-  // Automatic file upload handler — extracts PDF text client-side to bypass serverless 4.5MB body limits
+  const handleSendGroupMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!groupInput.trim()) return;
+    setSendingGroup(true);
+    try {
+      const res = await fetch('/api/chat/group', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: groupInput }),
+      });
+      const data = await res.json();
+      if (res.ok && data.messages) {
+        setGroupMessages(data.messages);
+        setGroupInput('');
+      }
+    } finally {
+      setSendingGroup(false);
+    }
+  };
+
+  const handleSendAssistantMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assistantInput.trim()) return;
+    setSendingAssistant(true);
+    try {
+      const res = await fetch('/api/chat/assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: assistantInput }),
+      });
+      const data = await res.json();
+      if (res.ok && data.messages) {
+        setAssistantMessages(data.messages);
+        setAssistantInput('');
+      }
+    } finally {
+      setSendingAssistant(false);
+    }
+  };
+
+  // Automatic file upload handler — validates PDF/PPT and extracts text client-side
   const uploadDeckFile = async (file: File) => {
     setUploadError(null);
+    if (!isAllowedDeckFile(file)) {
+      setUploadError('Unsupported file format. Please upload a PDF or PPT pitch deck.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
     setUploadingDeck(true);
     try {
       const arrayBuffer = await file.arrayBuffer();
@@ -553,39 +662,45 @@ export default function StartupDashboardPage() {
   return (
     <div className="min-h-screen bg-[#FAFBFF] text-[#171A2E] flex flex-col">
       {/* Header */}
-      <header className="bg-white border-b border-[#E9EAF2] px-6 sm:px-8 h-16 flex items-center justify-between sticky top-0 z-30">
-        <div className="flex items-center gap-3">
-          <Link href="/" className="flex items-center gap-2.5">
+      <header className="bg-white border-b border-[#E9EAF2] px-4 sm:px-8 h-16 flex items-center justify-between sticky top-0 z-30 gap-3">
+        {/* TOP-LEFT: WaoU Fund Brand Logo (NEVER replaced by uploaded company logo) */}
+        <div className="flex items-center flex-shrink-0">
+          <Link href="/" className="flex items-center">
             <Image
-              src={user?.companyLogoUrl || '/logo.png'}
-              alt={user?.companyName || 'WaoU Fund'}
-              width={32}
-              height={32}
-              className="rounded-lg border border-[#E9EAF2]"
+              src="/waou-logo.png"
+              alt="WaoU Fund"
+              width={145}
+              height={46}
+              className="h-9 sm:h-10 w-auto object-contain"
+              priority
             />
-            <span className="font-semibold text-base tracking-tight text-[#171A2E]">
-              {user?.companyName || 'WaoU Fund'}
-            </span>
           </Link>
-          {user?.companyName && (
-            <span className="hidden sm:inline-block text-xs text-[#68738A] bg-[#FAFBFF] px-2.5 py-0.5 rounded-full border border-[#E9EAF2]">
-              Extracted from Deck
-            </span>
+        </div>
+
+        {/* CENTRE HEADER: FRS prominently centered after evaluation */}
+        <div className="flex-1 flex justify-center">
+          {frs && (
+            <div className="px-4 py-1.5 rounded-full bg-[#DDEBFF]/60 border border-[#5368EA]/30 text-sm sm:text-base font-bold text-[#171A2E] tracking-tight">
+              FRS: <span className="text-[#5368EA]">{frs.overallScore} / 100</span>
+            </div>
           )}
         </div>
 
         {/* TOP-RIGHT PROFILE CONTROLS: PERSONAL PROFILE & COMPANY PROFILE */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
           {/* Personal Profile */}
           <button
             type="button"
-            onClick={() => setProfileModal('personal')}
+            onClick={() => {
+              setProfileError(null);
+              setProfileModal('personal');
+            }}
             className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-[#E9EAF2] bg-[#FAFBFF] hover:bg-white hover:border-[#5368EA]/40 transition-colors"
           >
             <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#5368EA] to-[#8069EA] text-white flex items-center justify-center text-[11px] font-semibold tracking-wide">
               {computeInitials(user?.fullName, 'P')}
             </span>
-            <span className="hidden sm:inline text-xs font-medium text-[#171A2E]">
+            <span className="hidden xl:inline text-xs font-medium text-[#171A2E]">
               Personal Profile
             </span>
           </button>
@@ -593,13 +708,26 @@ export default function StartupDashboardPage() {
           {/* Company Profile */}
           <button
             type="button"
-            onClick={() => setProfileModal('company')}
+            onClick={() => {
+              setProfileError(null);
+              setProfileModal('company');
+            }}
             className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border border-[#E9EAF2] bg-[#FAFBFF] hover:bg-white hover:border-[#5368EA]/40 transition-colors"
           >
-            <span className="w-7 h-7 rounded-full bg-[#171A2E] text-white flex items-center justify-center text-[11px] font-semibold tracking-wide">
-              {computeInitials(getCompanyLabelForInitials(), 'CO')}
-            </span>
-            <span className="hidden sm:inline text-xs font-medium text-[#171A2E]">
+            {user?.companyLogoUrl ? (
+              <Image
+                src={user.companyLogoUrl}
+                alt={user.companyName || 'Company Logo'}
+                width={28}
+                height={28}
+                className="w-7 h-7 rounded-full object-cover border border-[#E9EAF2]"
+              />
+            ) : (
+              <span className="w-7 h-7 rounded-full bg-[#171A2E] text-white flex items-center justify-center text-[11px] font-semibold tracking-wide">
+                {computeInitials(getCompanyLabelForInitials(), 'CO')}
+              </span>
+            )}
+            <span className="hidden xl:inline text-xs font-medium text-[#171A2E]">
               Company Profile
             </span>
           </button>
@@ -614,18 +742,19 @@ export default function StartupDashboardPage() {
         </div>
       </header>
 
-      <div className="max-w-6xl w-full mx-auto px-6 sm:px-8 py-8 flex-1 flex flex-col md:flex-row gap-8">
-        {/* LEFT SIDE: PITCH DECK EVALUATION + DROPDOWN */}
-        <aside className="w-full md:w-64 flex-shrink-0">
-          <div className="bg-white rounded-2xl border border-[#E9EAF2] p-4 space-y-2.5">
-            <h2 className="text-sm font-semibold text-[#171A2E]">Pitch Deck Evaluation</h2>
+      {/* THREE-PANEL WORKSPACE LAYOUT */}
+      <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 flex flex-col lg:flex-row gap-6">
+        {/* LEFT PANEL — PITCH DECK EVALUATION AT EXTREME LEFT */}
+        <aside className="w-full lg:w-64 flex-shrink-0">
+          <div className="bg-white rounded-2xl border border-[#E9EAF2] p-4 space-y-3">
+            <h2 className="text-base font-semibold text-[#171A2E]">Pitch Deck Evaluation</h2>
             <select
               value={activeSection}
               onChange={(e) =>
                 setActiveSection(e.target.value as 'frs' | 'strategy' | 'competitors')
               }
               aria-label="Pitch Deck Evaluation"
-              className="w-full px-3 py-2.5 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-xs font-medium text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
+              className="w-full px-3 py-2.5 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm font-medium text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
             >
               <option value="frs">Pitch Deck &amp; FRS</option>
               <option value="strategy">Deck Creation &amp; Strategy</option>
@@ -634,7 +763,7 @@ export default function StartupDashboardPage() {
           </div>
         </aside>
 
-        {/* Main Workspace Panel */}
+        {/* CENTRE PANEL — MAIN WORKSPACE */}
         <main className="flex-1 min-w-0 space-y-6">
           {/* SECTION 1: PITCH DECK UPLOAD & FUNDABILITY READINESS SCORE (FRS) */}
           {activeSection === 'frs' && (
@@ -656,7 +785,7 @@ export default function StartupDashboardPage() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".pdf,application/pdf"
+                    accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
@@ -667,7 +796,7 @@ export default function StartupDashboardPage() {
                     <div className="flex flex-col items-center gap-2 py-2">
                       <Loader2 className="w-6 h-6 animate-spin text-[#5368EA]" />
                       <span className="text-xs font-medium text-[#5368EA]">
-                        Extracting Company Name, Logo &amp; calculating FRS...
+                        Evaluating Pitch Deck...
                       </span>
                     </div>
                   ) : (
@@ -676,9 +805,9 @@ export default function StartupDashboardPage() {
                       <span className="text-sm font-medium text-[#171A2E]">
                         {frs?.fileName
                           ? `Current deck: ${frs.fileName} (Click to replace)`
-                          : 'Click to select Pitch Deck PDF'}
+                          : 'Click to select Pitch Deck (PDF or PPT)'}
                       </span>
-                      <span className="text-xs text-[#68738A]">PDF up to 20 MB</span>
+                      <span className="text-xs text-[#68738A]">PDF or PPT up to 20 MB</span>
                     </div>
                   )}
                 </label>
@@ -1307,6 +1436,111 @@ export default function StartupDashboardPage() {
             </div>
           )}
         </main>
+
+        {/* RIGHT PANEL: INTERNAL TEAM CHAT (UPPER) + AI ASSISTANT (BELOW) */}
+        <aside className="w-full lg:w-80 flex-shrink-0 space-y-5">
+          {/* UPPER-RIGHT: INTERNAL GROUP CHAT (WHATSAPP-STYLE) */}
+          <div className="bg-white rounded-2xl border border-[#E9EAF2] flex flex-col h-72 overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#E9EAF2] bg-[#FAFBFF] flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-[#22C55E]" />
+              <h3 className="text-xs font-semibold text-[#171A2E]">Internal Team Chat</h3>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#FAFBFF]/50">
+              {groupMessages.length === 0 ? (
+                <p className="text-[11px] text-[#68738A] text-center py-6">
+                  Internal team messages appear here.
+                </p>
+              ) : (
+                groupMessages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className="bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 text-xs"
+                  >
+                    <div className="font-semibold text-emerald-900 text-[11px]">
+                      {msg.senderName}
+                    </div>
+                    <div className="text-[#171A2E] mt-0.5">{msg.text}</div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form
+              onSubmit={handleSendGroupMessage}
+              className="p-2.5 border-t border-[#E9EAF2] flex items-center gap-2 bg-white"
+            >
+              <input
+                type="text"
+                value={groupInput}
+                onChange={(e) => setGroupInput(e.target.value)}
+                placeholder="Message team..."
+                className="flex-1 px-3 py-1.5 rounded-full border border-[#E9EAF2] bg-[#FAFBFF] text-xs focus:outline-none focus:border-[#5368EA]"
+              />
+              <button
+                type="submit"
+                disabled={sendingGroup}
+                className="p-2 rounded-full bg-[#22C55E] text-white hover:bg-[#16A34A] disabled:opacity-60"
+                aria-label="Send team message"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          </div>
+
+          {/* DIRECTLY BELOW: EXISTING AI ASSISTANT */}
+          <div className="bg-white rounded-2xl border border-[#E9EAF2] flex flex-col h-72 overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#E9EAF2] bg-[#FAFBFF] flex items-center gap-2">
+              <Bot className="w-4 h-4 text-[#5368EA]" />
+              <h3 className="text-xs font-semibold text-[#171A2E]">AI Assistant</h3>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#FAFBFF]/50">
+              {assistantMessages.length === 0 ? (
+                <p className="text-[11px] text-[#68738A] text-center py-6">
+                  Ask the AI Assistant about your pitch deck or FRS.
+                </p>
+              ) : (
+                assistantMessages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`rounded-xl px-3 py-2 text-xs ${
+                      msg.senderRole === 'user'
+                        ? 'bg-[#DDEBFF]/60 text-[#171A2E] ml-4'
+                        : 'bg-white border border-[#E9EAF2] text-[#171A2E] mr-4'
+                    }`}
+                  >
+                    <div className="font-semibold text-[11px] text-[#5368EA]">
+                      {msg.senderName}
+                    </div>
+                    <div className="mt-0.5 leading-relaxed">{msg.text}</div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form
+              onSubmit={handleSendAssistantMessage}
+              className="p-2.5 border-t border-[#E9EAF2] flex items-center gap-2 bg-white"
+            >
+              <input
+                type="text"
+                value={assistantInput}
+                onChange={(e) => setAssistantInput(e.target.value)}
+                placeholder="Ask AI Assistant..."
+                className="flex-1 px-3 py-1.5 rounded-full border border-[#E9EAF2] bg-[#FAFBFF] text-xs focus:outline-none focus:border-[#5368EA]"
+              />
+              <button
+                type="submit"
+                disabled={sendingAssistant}
+                className="p-2 rounded-full bg-[#5368EA] text-white hover:bg-[#4358d6] disabled:opacity-60"
+                aria-label="Ask AI Assistant"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          </div>
+        </aside>
       </div>
 
       {/* PERSONAL PROFILE MODAL */}
@@ -1323,9 +1557,17 @@ export default function StartupDashboardPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {profileError && (
+              <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{profileError}</span>
+              </div>
+            )}
             <form onSubmit={handleSavePersonalProfile} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#171A2E] mb-1">Name</label>
+                <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                  Name <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="text"
                   required
@@ -1336,10 +1578,11 @@ export default function StartupDashboardPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
-                  LinkedIn Profile
+                  LinkedIn Profile <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="url"
+                  required
                   value={editLinkedin}
                   onChange={(e) => setEditLinkedin(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
@@ -1347,10 +1590,11 @@ export default function StartupDashboardPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
-                  Mobile Number
+                  Mobile Number <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="tel"
+                  required
                   value={editMobile}
                   onChange={(e) => setEditMobile(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
@@ -1358,7 +1602,7 @@ export default function StartupDashboardPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
-                  Email Address
+                  Email Address <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="email"
@@ -1394,6 +1638,12 @@ export default function StartupDashboardPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {profileError && (
+              <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{profileError}</span>
+              </div>
+            )}
             <form onSubmit={handleSaveCompanyProfile} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
@@ -1408,13 +1658,14 @@ export default function StartupDashboardPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
-                  Company Details
+                  Company Details (One Pager)
                 </label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   value={editCompanyDetails}
                   onChange={(e) => setEditCompanyDetails(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
+                  placeholder="Briefly describe about your company in less than 150 words"
+                  className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm placeholder:text-[#68738A]/70"
                 />
               </div>
               <div>
@@ -1422,10 +1673,10 @@ export default function StartupDashboardPage() {
                   Website URL
                 </label>
                 <input
-                  type="url"
+                  type="text"
                   value={editWebsiteUrl}
                   onChange={(e) => setEditWebsiteUrl(e.target.value)}
-                  placeholder="https://yourcompany.com"
+                  placeholder="https://example.com or www.example.com"
                   className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
                 />
               </div>
@@ -1433,12 +1684,30 @@ export default function StartupDashboardPage() {
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
                   Upload Company Logo
                 </label>
+                {editCompanyLogoUrl && (
+                  <div className="mb-2 flex items-center gap-2.5">
+                    <Image
+                      src={editCompanyLogoUrl}
+                      alt="Saved Company Logo"
+                      width={36}
+                      height={36}
+                      className="w-9 h-9 rounded-lg object-cover border border-[#E9EAF2]"
+                    />
+                    <span className="text-[11px] text-[#68738A]">Saved company logo</span>
+                  </div>
+                )}
                 <input
                   type="file"
-                  accept="image/*,.svg"
+                  accept=".png,.jpg,.jpeg,image/png,image/jpeg"
                   onChange={(e) => {
+                    setProfileError(null);
                     const file = e.target.files?.[0];
                     if (!file) return;
+                    if (!isAllowedLogoFile(file)) {
+                      e.target.value = '';
+                      setProfileError('Unsupported logo format. Please upload PNG, JPG, or JPEG.');
+                      return;
+                    }
                     const reader = new FileReader();
                     reader.onload = () => {
                       if (typeof reader.result === 'string') {

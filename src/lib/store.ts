@@ -105,12 +105,22 @@ export interface WaitlistRecord {
   createdAt: string;
 }
 
+export interface ChatMessage {
+  id: string;
+  senderName: string;
+  senderRole: string;
+  text: string;
+  createdAt: string;
+}
+
 interface DatabaseSchema {
   users: UserRecord[];
   frsByUser: Record<string, FrsState>;
   strategyByUser: Record<string, StrategyWorkflowState>;
   partnerMeetings: PartnerMeetingRequest[];
   waitlist: WaitlistRecord[];
+  groupChatByUser: Record<string, ChatMessage[]>;
+  assistantChatByUser: Record<string, ChatMessage[]>;
 }
 
 const DEFAULT_DB: DatabaseSchema = {
@@ -119,6 +129,8 @@ const DEFAULT_DB: DatabaseSchema = {
   strategyByUser: {},
   partnerMeetings: [],
   waitlist: [],
+  groupChatByUser: {},
+  assistantChatByUser: {},
 };
 
 let memoryDb: DatabaseSchema | null = null;
@@ -143,6 +155,8 @@ export function readDb(): DatabaseSchema {
         strategyByUser: parsed.strategyByUser || {},
         partnerMeetings: parsed.partnerMeetings || [],
         waitlist: parsed.waitlist || [],
+        groupChatByUser: parsed.groupChatByUser || {},
+        assistantChatByUser: parsed.assistantChatByUser || {},
       };
       return memoryDb;
     }
