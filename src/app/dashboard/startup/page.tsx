@@ -24,6 +24,7 @@ import {
   Bot,
 } from 'lucide-react';
 import { isValidWebsiteUrl, isAllowedLogoFile, isAllowedDeckFile } from '@/lib/validation';
+import FrsMeter from '@/components/FrsMeter';
 
 interface StartupUser {
   id: string;
@@ -681,11 +682,14 @@ export default function StartupDashboardPage() {
           </Link>
         </div>
 
-        {/* EXACT HORIZONTAL CENTRE OF ENTIRE VIEWPORT INSIDE NAVBAR: FRS */}
+        {/* EXACT HORIZONTAL CENTRE OF ENTIRE VIEWPORT INSIDE NAVBAR: [METER GRAPHIC] FRS XX / 100 */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           {frs && (
-            <div className="pointer-events-auto px-4 py-1.5 rounded-full bg-[#DDEBFF]/60 border border-[#5368EA]/30 text-sm sm:text-base font-bold text-[#171A2E] tracking-tight">
-              FRS: <span className="text-[#5368EA]">{frs.overallScore} / 100</span>
+            <div className="pointer-events-auto inline-flex items-center gap-2.5 px-4 py-1 rounded-full bg-[#FAFBFF] border border-[#E9EAF2] shadow-xs">
+              <FrsMeter score={frs.overallScore} size="sm" />
+              <span className="text-sm sm:text-base font-bold text-[#171A2E] tracking-tight whitespace-nowrap">
+                FRS <span className="text-[#5368EA] ml-1">{frs.overallScore} / 100</span>
+              </span>
             </div>
           )}
         </div>

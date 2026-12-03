@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
+import FrsMeter from '@/components/FrsMeter';
 
 export default function HomePage() {
   const [name, setName] = useState('');
@@ -54,16 +55,6 @@ export default function HomePage() {
     }
   };
 
-  // 6 colour segments in exact order: Red, Orange, Yellow, Light Green, Green, Dark Green
-  const frsSegments = [
-    { a1: 151.5, a2: 188.5, color: '#EF4444' }, // Red
-    { a1: 191.5, a2: 228.5, color: '#F97316' }, // Orange
-    { a1: 231.5, a2: 268.5, color: '#FACC15' }, // Yellow
-    { a1: 271.5, a2: 308.5, color: '#84CC16' }, // Light Green
-    { a1: 311.5, a2: 348.5, color: '#22C55E' }, // Green
-    { a1: 351.5, a2: 388.5, color: '#15803D' }, // Dark Green
-  ];
-
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col justify-between hero-google-ambient text-[#171A2E]">
       {/* 1. HEADER */}
@@ -105,53 +96,10 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* RIGHT SIDE — FUNDABILITY READINESS SCORE (6 SEGMENTS + METER BELOW + LABEL) */}
+          {/* RIGHT SIDE — FUNDABILITY READINESS SCORE (5 SEGMENTS + DYNAMIC NEEDLE + LABEL) */}
           <div className="lg:col-span-5 flex flex-col items-center lg:items-end justify-center">
-            <div className="w-full max-w-[380px] xl:max-w-[410px] bg-white/95 border border-[#E9EAF2] rounded-3xl px-7 py-6 shadow-sm flex flex-col items-center">
-              {/* Six Colour Segments Visual */}
-              <svg
-                viewBox="0 0 360 225"
-                className="w-full h-auto"
-                role="img"
-                aria-label="Fundability Readiness Score (FRS)"
-              >
-                {frsSegments.map((seg, idx) => {
-                  const rad = (deg: number) => (deg * Math.PI) / 180;
-                  const cx = 180;
-                  const cy = 180;
-                  const R = 132;
-                  const r = 82;
-                  const x1 = cx + R * Math.cos(rad(seg.a1));
-                  const y1 = cy + R * Math.sin(rad(seg.a1));
-                  const x2 = cx + R * Math.cos(rad(seg.a2));
-                  const y2 = cy + R * Math.sin(rad(seg.a2));
-                  const x3 = cx + r * Math.cos(rad(seg.a2));
-                  const y3 = cy + r * Math.sin(rad(seg.a2));
-                  const x4 = cx + r * Math.cos(rad(seg.a1));
-                  const y4 = cy + r * Math.sin(rad(seg.a1));
-                  const d = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${R} ${R} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${x3.toFixed(2)} ${y3.toFixed(2)} A ${r} ${r} 0 0 0 ${x4.toFixed(2)} ${y4.toFixed(2)} Z`;
-                  return <path key={idx} d={d} fill={seg.color} />;
-                })}
-
-                {/* Center Needle Pivot */}
-                <g transform="translate(180, 180) rotate(-18)">
-                  <polygon points="-5,-6 92,0 -5,6" fill="#171A2E" />
-                  <circle cx="0" cy="0" r="12" fill="#171A2E" />
-                  <circle cx="0" cy="0" r="5.5" fill="#FFFFFF" />
-                </g>
-              </svg>
-
-              {/* Meter below the colour visual */}
-              <div className="w-full mt-2 mb-3">
-                <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-[#F1F4FA]">
-                  <div className="flex-1 bg-[#EF4444]" />
-                  <div className="flex-1 bg-[#F97316]" />
-                  <div className="flex-1 bg-[#FACC15]" />
-                  <div className="flex-1 bg-[#84CC16]" />
-                  <div className="flex-1 bg-[#22C55E]" />
-                  <div className="flex-1 bg-[#15803D]" />
-                </div>
-              </div>
+            <div className="w-full max-w-[380px] xl:max-w-[410px] bg-white/95 border border-[#E9EAF2] rounded-3xl px-7 py-6 shadow-sm flex flex-col items-center gap-3">
+              <FrsMeter score={75} size="lg" />
 
               <div className="text-sm sm:text-base font-semibold text-[#171A2E] tracking-tight text-center">
                 Fundability Readiness Score (FRS)
