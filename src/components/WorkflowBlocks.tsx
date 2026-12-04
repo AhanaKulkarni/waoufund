@@ -1,128 +1,149 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ChevronDown,
   ChevronUp,
   Upload,
   Loader2,
-  ArrowLeft,
-  ArrowRight,
   Mail,
+  Mic,
+  Square,
+  Globe,
+  Sparkles,
+  CheckCircle2,
 } from 'lucide-react';
 import {
-  PITCH_DECK_SECTIONS,
   CONCEPT_NOTE_SECTIONS,
-  FINANCIAL_VALUATION_SECTIONS,
+  WEBSITE_EVAL_SECTIONS,
+  FINANCIAL_FORECAST_SECTIONS,
+  TENTATIVE_VALUATION_SECTIONS,
   DUE_DILIGENCE_CATEGORIES,
+  MOCK_INTERVIEW_QUESTIONS,
+  ScoredSectionSpec,
 } from '@/lib/iteration4Data';
 import type {
+  ScoredSegmentState,
   WebsiteEvalState,
   DueDiligenceUploadRecord,
   DueDiligenceEvalResult,
   MockInterviewState,
+  MockInterviewAnswerRecord,
   OutreachEmailRecord,
 } from '@/lib/store';
 
-export function GuidedPitchDeckReview({
-  sections,
-  activeStep,
-  onStepChange,
-  onSaveSection,
-  onBackToOverview,
+function ScoredSectionsBlock({
+  title,
+  subtitle,
+  specs,
+  segment,
+  maxTotal,
+  onSave,
   saving,
+  saveLabel,
 }: {
-  sections: Record<string, string>;
-  activeStep: number;
-  onStepChange: (step: number) => void;
-  onSaveSection: (sectionId: string, value: string) => Promise<void>;
-  onBackToOverview: () => void;
+  title: string;
+  subtitle: string;
+  specs: ScoredSectionSpec[];
+  segment: ScoredSegmentState;
+  maxTotal: number;
+  onSave: (sectionsContent: Record<string, string>) => Promise<void>;
   saving: boolean;
+  saveLabel: string;
 }) {
-  const current = PITCH_DECK_SECTIONS[activeStep] || PITCH_DECK_SECTIONS[0];
-  const [draft, setDraft] = useState(sections[current.id] || '');
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [openIds, setOpenIds] = useState<Record<string, boolean>>({
+    [specs[0]?.id || '']: true,
+  });
+  const [savedMsg, setSavedMsg] = useState('');
 
-  React.useEffect(() => {
-    setDraft(sections[current.id] || '');
-  }, [current.id, sections]);
-
-  const handleBack = async () => {
-    await onSaveSection(current.id, draft);
-    if (activeStep > 0) {
-      onStepChange(activeStep - 1);
-    } else {
-      onBackToOverview();
+  useEffect(() => {
+    const next: Record<string, string> = {};
+    for (const s of specs) {
+      next[s.id] = segment.sections?.[s.id]?.content || '';
     }
-  };
+    setDraft(next);
+  }, [segment, specs]);
 
-  const handleContinue = async () => {
-    await onSaveSection(current.id, draft);
-    if (activeStep < PITCH_DECK_SECTIONS.length - 1) {
-      onStepChange(activeStep + 1);
-    } else {
-      onBackToOverview();
-    }
+  const handleSave = async () => {
+    setSavedMsg('');
+    await onSave(draft);
+    setSavedMsg(`${title} evaluated and saved.`);
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold text-[#5368EA]">
-            Guided Pitch Deck Review — Step {activeStep + 1} of {PITCH_DECK_SECTIONS.length}
-          </p>
-          <h3 className="text-lg font-bold text-[#171A2E] mt-0.5">{current.label}</h3>
+          <h2 className="text-lg font-bold text-[#171A2E]">{title}</h2>
+          <p className="text-xs text-[#68738A]">{subtitle}</p>
         </div>
-        <button
-          type="button"
-          onClick={onBackToOverview}
-          className="text-xs font-semibold text-[#68738A] hover:text-[#171A2E]"
-        >
-          Overview
-        </button>
+        <div className="px-3.5 py-1.5 rounded-xl bg-[#FAFBFF] border border-[#E9EAF2] text-right">
+          <span className="text-[11px] text-[#68738A] block">Segment Score</span>
+          <span className="text-base font-bold text-[#5368EA]">
+            {segment.totalScore || 0} / {maxTotal}
+          </span>
+        </div>
       </div>
 
-      {current.id === 'solution' && (
-        <p className="text-xs text-[#68738A]">
-          Include your company One-Liner and core product solution here.
-        </p>
-      )}
+      <div className="space-y-2">
+        {specs.map((spec, idx) => {
+          const isOpen = Boolean(openIds[spec.id]);
+          const secEntry = segment.sections?.[spec.id];
+          return (
+            <div key={spec.id} className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF]">
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenIds((prev) => ({ ...prev, [spec.id]: !prev[spec.id] }))
+                }
+                className="w-full flex items-center justify-between gap-2 px-4 py-2.5 text-left"
+              >
+                <span className="text-xs font-semibold text-[#171A2E]">
+                  {idx + 1}. {spec.label}
+                </span>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <span className="text-xs font-bold text-[#5368EA]">
+                    {secEntry?.score || 0} / {spec.maxScore}
+                  </span>
+                  {isOpen ? (
+                    <ChevronUp className="w-4 h-4 text-[#68738A]" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-[#68738A]" />
+                  )}
+                </div>
+              </button>
+              {isOpen && (
+                <div className="px-4 pb-3.5 space-y-2">
+                  <textarea
+                    rows={3}
+                    value={draft[spec.id] || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, [spec.id]: e.target.value }))
+                    }
+                    placeholder={`Enter details for ${spec.label}...`}
+                    className="w-full rounded-lg border border-[#E9EAF2] bg-white px-3 py-2 text-xs text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
+                  />
+                  {secEntry?.feedback && (
+                    <p className="text-[11px] text-[#475569]">{secEntry.feedback}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
 
-      <textarea
-        rows={6}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder={`Enter details for ${current.label}...`}
-        className="w-full rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] px-4 py-3 text-sm text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
-      />
-
-      <div className="flex items-center justify-between pt-2">
+      <div className="flex items-center justify-between pt-1">
+        <span className="text-xs text-emerald-700 font-medium">{savedMsg}</span>
         <button
           type="button"
-          onClick={handleBack}
+          onClick={handleSave}
           disabled={saving}
-          className="btn-waou-outline px-4 py-2.5 text-xs font-semibold flex items-center gap-1.5"
+          className="btn-waou-gradient px-5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Back
-        </button>
-
-        <button
-          type="button"
-          onClick={handleContinue}
-          disabled={saving}
-          className="btn-waou-gradient px-5 py-2.5 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60"
-        >
-          {saving ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <>
-              <span>
-                {activeStep === PITCH_DECK_SECTIONS.length - 1 ? 'Finish & Save' : 'Continue'}
-              </span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </>
-          )}
+          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+          {saveLabel}
         </button>
       </div>
     </div>
@@ -130,106 +151,25 @@ export function GuidedPitchDeckReview({
 }
 
 export function ConceptNoteView({
-  conceptNote,
+  conceptNoteEval,
   onSave,
   saving,
-  onBack,
 }: {
-  conceptNote: Record<string, string>;
-  onSave: (updated: Record<string, string>) => Promise<void>;
+  conceptNoteEval: ScoredSegmentState;
+  onSave: (sections: Record<string, string>) => Promise<void>;
   saving: boolean;
-  onBack: () => void;
 }) {
-  const [draft, setDraft] = useState<Record<string, string>>(conceptNote);
-  const [openIds, setOpenIds] = useState<Record<string, boolean>>({
-    patent: true,
-    usp_different: true,
-  });
-  const [savedMsg, setSavedMsg] = useState('');
-
-  React.useEffect(() => {
-    setDraft(conceptNote);
-  }, [conceptNote]);
-
-  const toggle = (id: string) => {
-    setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const handleSaveAll = async () => {
-    setSavedMsg('');
-    await onSave(draft);
-    setSavedMsg('Concept Note saved.');
-  };
-
   return (
-    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-[#171A2E]">Concept Note</h2>
-          <p className="text-xs text-[#68738A]">
-            Structured 7-section Concept Note. Pre-filled fields are sourced from your Pitch Deck
-            and Company Profile; verify and complete Patent and Traction without unverified claims.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="btn-waou-outline px-3 py-1.5 text-xs font-semibold"
-        >
-          Back
-        </button>
-      </div>
-
-      <div className="space-y-2.5">
-        {CONCEPT_NOTE_SECTIONS.map((sec, idx) => {
-          const isOpen = Boolean(openIds[sec.id]);
-          return (
-            <div key={sec.id} className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF]">
-              <button
-                type="button"
-                onClick={() => toggle(sec.id)}
-                className="w-full flex items-center justify-between px-4 py-3 text-left"
-              >
-                <span className="text-xs font-semibold text-[#171A2E]">
-                  {idx + 1}. {sec.label}
-                </span>
-                {isOpen ? (
-                  <ChevronUp className="w-4 h-4 text-[#68738A]" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-[#68738A]" />
-                )}
-              </button>
-              {isOpen && (
-                <div className="px-4 pb-3.5">
-                  <textarea
-                    rows={3}
-                    value={draft[sec.id] || ''}
-                    onChange={(e) =>
-                      setDraft((prev) => ({ ...prev, [sec.id]: e.target.value }))
-                    }
-                    placeholder={`Enter ${sec.label}...`}
-                    className="w-full rounded-lg border border-[#E9EAF2] bg-white px-3 py-2 text-xs text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
-                  />
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="flex items-center justify-between pt-2">
-        <span className="text-xs text-emerald-700 font-medium">{savedMsg}</span>
-        <button
-          type="button"
-          onClick={handleSaveAll}
-          disabled={saving}
-          className="btn-waou-gradient px-5 py-2.5 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60"
-        >
-          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-          Save Concept Note
-        </button>
-      </div>
-    </div>
+    <ScoredSectionsBlock
+      title="Concept Note Evaluation"
+      subtitle="Complete all 8 scored subsections (75 points total)."
+      specs={CONCEPT_NOTE_SECTIONS}
+      segment={conceptNoteEval}
+      maxTotal={75}
+      onSave={onSave}
+      saving={saving}
+      saveLabel="Save & Evaluate Concept Note"
+    />
   );
 }
 
@@ -237,219 +177,194 @@ export function WebsiteEvaluationView({
   websiteEval,
   onSave,
   saving,
-  onBack,
 }: {
   websiteEval: WebsiteEvalState;
-  onSave: (updated: WebsiteEvalState) => Promise<void>;
+  onSave: (payload: {
+    hasWebsite: boolean | null;
+    websiteUrl: string;
+    websitePrompt: string;
+    generateWebsite?: boolean;
+    sections: Record<string, string>;
+  }) => Promise<void>;
   saving: boolean;
-  onBack: () => void;
 }) {
-  const [state, setState] = useState<WebsiteEvalState>(websiteEval);
-  const [openItem, setOpenItem] = useState<'hasWebsite' | 'creation'>('hasWebsite');
+  const [hasWebsite, setHasWebsite] = useState<boolean | null>(websiteEval.hasWebsite);
+  const [websiteUrl, setWebsiteUrl] = useState(websiteEval.websiteUrl || '');
+  const [websitePrompt, setWebsitePrompt] = useState(websiteEval.websitePrompt || '');
+  const [sectionDraft, setSectionDraft] = useState<Record<string, string>>({});
+  const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
   const [savedMsg, setSavedMsg] = useState('');
 
-  React.useEffect(() => {
-    setState(websiteEval);
+  useEffect(() => {
+    setHasWebsite(websiteEval.hasWebsite);
+    setWebsiteUrl(websiteEval.websiteUrl || '');
+    setWebsitePrompt(websiteEval.websitePrompt || '');
+    const next: Record<string, string> = {};
+    for (const s of WEBSITE_EVAL_SECTIONS) {
+      next[s.id] = websiteEval.sections?.[s.id]?.content || '';
+    }
+    setSectionDraft(next);
   }, [websiteEval]);
 
-  const handleSave = async () => {
+  const handleSaveAll = async (generateWebsite = false) => {
     setSavedMsg('');
-    await onSave(state);
-    setSavedMsg('Website Evaluation saved.');
+    await onSave({
+      hasWebsite,
+      websiteUrl,
+      websitePrompt,
+      generateWebsite,
+      sections: sectionDraft,
+    });
+    setSavedMsg(
+      generateWebsite
+        ? 'Website blueprint generated and Website Evaluation updated.'
+        : 'Website Evaluation saved and scored.'
+    );
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-[#171A2E]">Website Evaluation</h2>
           <p className="text-xs text-[#68738A]">
-            Confirm your website status or capture website creation requirements.
+            Evaluate your website across 12 criteria (50 points total) or create your own website.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="btn-waou-outline px-3 py-1.5 text-xs font-semibold"
-        >
-          Back
-        </button>
+        <div className="px-3.5 py-1.5 rounded-xl bg-[#FAFBFF] border border-[#E9EAF2] text-right">
+          <span className="text-[11px] text-[#68738A] block">Website Score</span>
+          <span className="text-base font-bold text-[#5368EA]">
+            {websiteEval.totalScore || 0} / 50
+          </span>
+        </div>
       </div>
 
-      <div className="space-y-3">
-        <div className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF]">
+      {/* Do you have a website? Yes / No */}
+      <div className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] p-4 space-y-3">
+        <p className="text-xs font-semibold text-[#171A2E]">Do you have a website?</p>
+        <div className="flex gap-3">
           <button
             type="button"
-            onClick={() => setOpenItem('hasWebsite')}
-            className="w-full flex items-center justify-between px-4 py-3 text-left"
+            onClick={() => setHasWebsite(true)}
+            className={`flex-1 py-2 rounded-lg border text-xs font-semibold ${
+              hasWebsite === true
+                ? 'border-[#5368EA] bg-[#DDEBFF]/50 text-[#5368EA]'
+                : 'border-[#E9EAF2] bg-white text-[#68738A]'
+            }`}
           >
-            <span className="text-xs font-semibold text-[#171A2E]">1. Do You Have a Website?</span>
-            {openItem === 'hasWebsite' ? (
-              <ChevronUp className="w-4 h-4 text-[#68738A]" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-[#68738A]" />
-            )}
+            Yes
           </button>
-          {openItem === 'hasWebsite' && (
-            <div className="px-4 pb-4 space-y-3">
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setState((prev) => ({ ...prev, hasWebsite: true }))}
-                  className={`flex-1 py-2 rounded-lg border text-xs font-semibold ${
-                    state.hasWebsite === true
-                      ? 'border-[#5368EA] bg-[#DDEBFF]/50 text-[#5368EA]'
-                      : 'border-[#E9EAF2] bg-white text-[#68738A]'
-                  }`}
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setState((prev) => ({ ...prev, hasWebsite: false }))}
-                  className={`flex-1 py-2 rounded-lg border text-xs font-semibold ${
-                    state.hasWebsite === false
-                      ? 'border-[#5368EA] bg-[#DDEBFF]/50 text-[#5368EA]'
-                      : 'border-[#E9EAF2] bg-white text-[#68738A]'
-                  }`}
-                >
-                  No
-                </button>
+          <button
+            type="button"
+            onClick={() => setHasWebsite(false)}
+            className={`flex-1 py-2 rounded-lg border text-xs font-semibold ${
+              hasWebsite === false
+                ? 'border-[#5368EA] bg-[#DDEBFF]/50 text-[#5368EA]'
+                : 'border-[#E9EAF2] bg-white text-[#68738A]'
+            }`}
+          >
+            No
+          </button>
+        </div>
+
+        {hasWebsite === true && (
+          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <input
+              type="url"
+              value={websiteUrl}
+              onChange={(e) => setWebsiteUrl(e.target.value)}
+              placeholder="Enter website URL (e.g. https://yourcompany.com)"
+              className="flex-1 rounded-lg border border-[#E9EAF2] bg-white px-3 py-2 text-xs text-[#171A2E]"
+            />
+            <button
+              type="button"
+              onClick={() => handleSaveAll(false)}
+              disabled={saving}
+              className="btn-waou-gradient px-4 py-2 text-xs font-semibold"
+            >
+              Submit URL
+            </button>
+          </div>
+        )}
+
+        {hasWebsite === false && (
+          <div className="rounded-xl border border-[#5368EA]/30 bg-white p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#171A2E] flex items-center gap-1.5">
+                <Globe className="w-4 h-4 text-[#5368EA]" />
+                Create Your Own Website
+              </span>
+              <span className="text-[11px] font-semibold text-[#5368EA]">
+                Create Your Website
+              </span>
+            </div>
+            <textarea
+              rows={3}
+              value={websitePrompt}
+              onChange={(e) => setWebsitePrompt(e.target.value)}
+              placeholder="Describe the website you require (pages, target audience, product highlights, contact details)..."
+              className="w-full rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-3 py-2 text-xs text-[#171A2E]"
+            />
+            <button
+              type="button"
+              onClick={() => handleSaveAll(true)}
+              disabled={saving || !websitePrompt.trim()}
+              className="btn-waou-gradient px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Generate Website
+            </button>
+            {websiteEval.generatedWebsiteSummary && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                {websiteEval.generatedWebsiteSummary}
               </div>
-              {state.hasWebsite === true && (
-                <input
-                  type="url"
-                  value={state.websiteUrl}
-                  onChange={(e) =>
-                    setState((prev) => ({ ...prev, websiteUrl: e.target.value }))
-                  }
-                  placeholder="https://yourcompany.com"
-                  className="w-full rounded-lg border border-[#E9EAF2] bg-white px-3 py-2 text-xs text-[#171A2E]"
-                />
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF]">
-          <button
-            type="button"
-            onClick={() => setOpenItem('creation')}
-            className="w-full flex items-center justify-between px-4 py-3 text-left"
-          >
-            <span className="text-xs font-semibold text-[#171A2E]">2. Website Creation</span>
-            {openItem === 'creation' ? (
-              <ChevronUp className="w-4 h-4 text-[#68738A]" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-[#68738A]" />
             )}
-          </button>
-          {openItem === 'creation' && (
-            <div className="px-4 pb-4">
-              <textarea
-                rows={4}
-                value={state.websiteCreationNotes}
-                onChange={(e) =>
-                  setState((prev) => ({ ...prev, websiteCreationNotes: e.target.value }))
-                }
-                placeholder="Describe required website pages, domain preferences, or creation brief..."
-                className="w-full rounded-lg border border-[#E9EAF2] bg-white px-3 py-2 text-xs text-[#171A2E]"
-              />
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center justify-between pt-2">
-        <span className="text-xs text-emerald-700 font-medium">{savedMsg}</span>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="btn-waou-gradient px-5 py-2.5 text-xs font-semibold disabled:opacity-60"
-        >
-          {saving ? 'Saving...' : 'Save Website Evaluation'}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function FinancialValuationView({
-  financialValuation,
-  onSave,
-  saving,
-  onBack,
-}: {
-  financialValuation: Record<string, string>;
-  onSave: (updated: Record<string, string>) => Promise<void>;
-  saving: boolean;
-  onBack: () => void;
-}) {
-  const [draft, setDraft] = useState<Record<string, string>>(financialValuation);
-  const [openIds, setOpenIds] = useState<Record<string, boolean>>({ fin_assumptions: true });
-  const [savedMsg, setSavedMsg] = useState('');
-
-  React.useEffect(() => {
-    setDraft(financialValuation);
-  }, [financialValuation]);
-
-  const handleSave = async () => {
-    setSavedMsg('');
-    await onSave(draft);
-    setSavedMsg('Financial Forecast and Tentative Valuation saved.');
-  };
-
-  return (
-    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-[#171A2E]">
-            Financial Forecast and Tentative Valuation
-          </h2>
-          <p className="text-xs text-[#68738A]">
-            Complete all 18 sections of your financial forecast and tentative valuation model.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="btn-waou-outline px-3 py-1.5 text-xs font-semibold"
-        >
-          Back
-        </button>
-      </div>
-
-      <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
-        {FINANCIAL_VALUATION_SECTIONS.map((sec, idx) => {
-          const isOpen = Boolean(openIds[sec.id]);
+      {/* 12 Scored Website Subsections (50 points total) */}
+      <div className="space-y-2">
+        {WEBSITE_EVAL_SECTIONS.map((spec, idx) => {
+          const isOpen = Boolean(openIds[spec.id]);
+          const secEntry = websiteEval.sections?.[spec.id];
           return (
-            <div key={sec.id} className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF]">
+            <div key={spec.id} className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF]">
               <button
                 type="button"
-                onClick={() => setOpenIds((prev) => ({ ...prev, [sec.id]: !prev[sec.id] }))}
-                className="w-full flex items-center justify-between px-4 py-2.5 text-left"
+                onClick={() =>
+                  setOpenIds((prev) => ({ ...prev, [spec.id]: !prev[spec.id] }))
+                }
+                className="w-full flex items-center justify-between gap-2 px-4 py-2 text-left"
               >
                 <span className="text-xs font-semibold text-[#171A2E]">
-                  {idx + 1}. {sec.label}
+                  {idx + 1}. {spec.label}
                 </span>
-                {isOpen ? (
-                  <ChevronUp className="w-4 h-4 text-[#68738A]" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-[#68738A]" />
-                )}
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <span className="text-xs font-bold text-[#5368EA]">
+                    {secEntry?.score || 0} / {spec.maxScore}
+                  </span>
+                  {isOpen ? (
+                    <ChevronUp className="w-4 h-4 text-[#68738A]" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-[#68738A]" />
+                  )}
+                </div>
               </button>
               {isOpen && (
-                <div className="px-4 pb-3">
+                <div className="px-4 pb-3 space-y-1.5">
                   <textarea
-                    rows={3}
-                    value={draft[sec.id] || ''}
+                    rows={2}
+                    value={sectionDraft[spec.id] || ''}
                     onChange={(e) =>
-                      setDraft((prev) => ({ ...prev, [sec.id]: e.target.value }))
+                      setSectionDraft((prev) => ({ ...prev, [spec.id]: e.target.value }))
                     }
-                    placeholder={`Enter details for ${sec.label}...`}
+                    placeholder={`Enter or verify ${spec.label}...`}
                     className="w-full rounded-lg border border-[#E9EAF2] bg-white px-3 py-2 text-xs text-[#171A2E]"
                   />
+                  {secEntry?.feedback && (
+                    <p className="text-[11px] text-[#475569]">{secEntry.feedback}</p>
+                  )}
                 </div>
               )}
             </div>
@@ -457,101 +372,215 @@ export function FinancialValuationView({
         })}
       </div>
 
-      <div className="flex items-center justify-between pt-2">
+      <div className="flex items-center justify-between pt-1">
         <span className="text-xs text-emerald-700 font-medium">{savedMsg}</span>
         <button
           type="button"
-          onClick={handleSave}
+          onClick={() => handleSaveAll(false)}
           disabled={saving}
-          className="btn-waou-gradient px-5 py-2.5 text-xs font-semibold disabled:opacity-60"
+          className="btn-waou-gradient px-5 py-2 text-xs font-semibold disabled:opacity-60"
         >
-          {saving ? 'Saving...' : 'Save Financial & Valuation'}
+          {saving ? 'Evaluating...' : 'Save & Evaluate Website'}
         </button>
       </div>
     </div>
   );
 }
 
+export function FinancialForecastView({
+  financialForecast,
+  onSave,
+  saving,
+}: {
+  financialForecast: ScoredSegmentState;
+  onSave: (sections: Record<string, string>) => Promise<void>;
+  saving: boolean;
+}) {
+  return (
+    <ScoredSectionsBlock
+      title="Financial Forecast"
+      subtitle="Complete all 11 Financial Forecast subsections (250 points total)."
+      specs={FINANCIAL_FORECAST_SECTIONS}
+      segment={financialForecast}
+      maxTotal={250}
+      onSave={onSave}
+      saving={saving}
+      saveLabel="Save & Evaluate Financial Forecast"
+    />
+  );
+}
+
+export function TentativeValuationView({
+  tentativeValuation,
+  onSave,
+  saving,
+}: {
+  tentativeValuation: ScoredSegmentState;
+  onSave: (sections: Record<string, string>) => Promise<void>;
+  saving: boolean;
+}) {
+  return (
+    <ScoredSectionsBlock
+      title="Tentative Valuation"
+      subtitle="Complete all 6 Tentative Valuation subsections (50 points total)."
+      specs={TENTATIVE_VALUATION_SECTIONS}
+      segment={tentativeValuation}
+      maxTotal={50}
+      onSave={onSave}
+      saving={saving}
+      saveLabel="Save & Evaluate Tentative Valuation"
+    />
+  );
+}
+
 export function DueDiligenceView({
   uploads,
   evaluation,
-  onUploadItem,
+  onSaveItem,
   onEvaluate,
   evaluating,
-  onBack,
 }: {
   uploads: Record<string, DueDiligenceUploadRecord>;
   evaluation: DueDiligenceEvalResult | null;
-  onUploadItem: (itemId: string, fileName: string) => Promise<void>;
+  onSaveItem: (payload: {
+    itemId: string;
+    fileName?: string;
+    fileSize?: number;
+    detailsText?: string;
+  }) => Promise<void>;
   onEvaluate: () => Promise<void>;
   evaluating: boolean;
-  onBack: () => void;
 }) {
+  const [detailsDraft, setDetailsDraft] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const next: Record<string, string> = {};
+    for (const [k, v] of Object.entries(uploads)) {
+      if (v.detailsText) next[k] = v.detailsText;
+    }
+    setDetailsDraft(next);
+  }, [uploads]);
+
   return (
-    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 space-y-5">
-      <div className="flex items-center justify-between">
+    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-[#171A2E]">Due Diligence</h2>
           <p className="text-xs text-[#68738A]">
-            Upload required compliance, business, financial, IP, and governance documents across all
-            5 categories.
+            Upload required documents or enter details across Categories A–K (200 points total).
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="btn-waou-outline px-3 py-1.5 text-xs font-semibold"
-        >
-          Back
-        </button>
+        <div className="px-3.5 py-1.5 rounded-xl bg-[#FAFBFF] border border-[#E9EAF2] text-right">
+          <span className="text-[11px] text-[#68738A] block">Due Diligence Score</span>
+          <span className="text-base font-bold text-[#5368EA]">
+            {evaluation?.totalScore || 0} / 200
+          </span>
+        </div>
       </div>
 
-      <div className="space-y-5 max-h-[60vh] overflow-y-auto pr-1">
-        {DUE_DILIGENCE_CATEGORIES.map((category) => (
-          <div key={category.id} className="rounded-xl border border-[#E9EAF2] overflow-hidden">
-            <div className="bg-[#F8FAFC] px-4 py-2.5 border-b border-[#E9EAF2]">
-              <h3 className="text-xs font-bold text-[#171A2E]">{category.title}</h3>
-            </div>
-            <div className="divide-y divide-[#E9EAF2]">
-              {category.items.map((item) => {
-                const uploaded = uploads[item.id];
-                return (
-                  <div
-                    key={item.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 bg-white"
-                  >
-                    <span className="text-xs text-[#171A2E] font-medium">{item.name}</span>
-                    <div className="flex items-center gap-2.5 flex-shrink-0">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                          uploaded
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {uploaded ? `Uploaded (${uploaded.fileName})` : 'Missing'}
-                      </span>
-                      <label className="cursor-pointer rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1 text-[11px] font-semibold text-[#5368EA] hover:bg-[#DDEBFF]/40 flex items-center gap-1">
-                        <Upload className="w-3 h-3" />
-                        <span>{uploaded ? 'Replace' : 'Upload'}</span>
-                        <input
-                          type="file"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) {
-                              onUploadItem(item.id, f.name);
+      <div className="space-y-4">
+        {DUE_DILIGENCE_CATEGORIES.map((category) => {
+          const catEval = evaluation?.categoryScores?.[category.id];
+          return (
+            <div key={category.id} className="rounded-xl border border-[#E9EAF2] overflow-hidden">
+              <div className="bg-[#F8FAFC] px-4 py-2.5 border-b border-[#E9EAF2] flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-[#171A2E]">{category.title}</h3>
+                <span className="text-xs font-bold text-[#5368EA]">
+                  {catEval?.score ?? 0} / {category.maxScore}
+                </span>
+              </div>
+
+              <div className="divide-y divide-[#E9EAF2]">
+                {category.items.map((item) => {
+                  const rec = uploads[item.id];
+                  const isSubmitted = Boolean(rec && (rec.fileName || rec.detailsText));
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 bg-white"
+                    >
+                      <span className="text-xs text-[#171A2E] font-medium">{item.name}</span>
+
+                      {item.inputType === 'details' ? (
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <input
+                            type="text"
+                            value={detailsDraft[item.id] ?? rec?.detailsText ?? ''}
+                            onChange={(e) =>
+                              setDetailsDraft((prev) => ({
+                                ...prev,
+                                [item.id]: e.target.value,
+                              }))
                             }
-                          }}
-                        />
-                      </label>
+                            placeholder="Enter details..."
+                            className="rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1 text-xs text-[#171A2E] w-44"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSaveItem({
+                                itemId: item.id,
+                                detailsText: detailsDraft[item.id] || '',
+                              })
+                            }
+                            className="rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1 text-[11px] font-semibold text-[#5368EA] hover:bg-[#DDEBFF]/40"
+                          >
+                            Save
+                          </button>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              isSubmitted
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {isSubmitted ? 'Uploaded' : 'Missing'}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              isSubmitted
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {isSubmitted ? `Uploaded (${rec.fileName})` : 'Missing'}
+                          </span>
+                          <label className="cursor-pointer rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1 text-[11px] font-semibold text-[#5368EA] hover:bg-[#DDEBFF]/40 flex items-center gap-1">
+                            <Upload className="w-3 h-3" />
+                            <span>{isSubmitted ? 'Replace' : 'Upload'}</span>
+                            <input
+                              type="file"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) {
+                                  onSaveItem({
+                                    itemId: item.id,
+                                    fileName: f.name,
+                                    fileSize: f.size,
+                                  });
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+
+              {catEval?.feedback && (
+                <div className="px-4 py-2 bg-[#FAFBFF] border-t border-[#E9EAF2] text-[11px] text-[#475569]">
+                  {catEval.feedback}
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="flex items-center justify-end">
@@ -559,7 +588,7 @@ export function DueDiligenceView({
           type="button"
           onClick={onEvaluate}
           disabled={evaluating}
-          className="btn-waou-gradient px-6 py-2.5 text-xs font-semibold flex items-center gap-2 disabled:opacity-60"
+          className="btn-waou-gradient px-6 py-2.5 text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-60"
         >
           {evaluating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
           Evaluate
@@ -567,22 +596,17 @@ export function DueDiligenceView({
       </div>
 
       {evaluation && (
-        <div className="rounded-xl border border-[#E9EAF2] bg-[#F8FAFC] p-4 space-y-2">
+        <div className="rounded-xl border border-[#E9EAF2] bg-[#F8FAFC] p-4 space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-[#171A2E]">
-              Due Diligence Evaluation ({evaluation.uploadedCount} / {evaluation.totalCount} Uploaded)
+              Due Diligence Evaluation: {evaluation.totalScore} / 200 ({evaluation.uploadedCount} /{' '}
+              {evaluation.totalCount} items)
             </span>
             <span className="text-[11px] text-[#68738A]">
               {new Date(evaluation.evaluatedAt).toLocaleString()}
             </span>
           </div>
           <p className="text-xs text-[#334155]">{evaluation.feedback}</p>
-          {evaluation.missingItems.length > 0 && (
-            <p className="text-[11px] text-amber-700">
-              Missing ({evaluation.missingItems.length}): {evaluation.missingItems.slice(0, 6).join(', ')}
-              {evaluation.missingItems.length > 6 ? '...' : ''}
-            </p>
-          )}
         </div>
       )}
     </div>
@@ -593,52 +617,174 @@ export function MockInterviewView({
   mockInterview,
   onSave,
   saving,
-  onBack,
 }: {
   mockInterview: MockInterviewState;
-  onSave: (updated: MockInterviewState) => Promise<void>;
+  onSave: (payload: {
+    hasGiven?: boolean | null;
+    feedback?: string;
+    answers?: Record<string, MockInterviewAnswerRecord>;
+    evaluateAnswers?: boolean;
+  }) => Promise<void>;
   saving: boolean;
-  onBack: () => void;
 }) {
-  const [state, setState] = useState<MockInterviewState>(mockInterview);
-  const [practiceOpen, setPracticeOpen] = useState(false);
+  const [hasGiven, setHasGiven] = useState<boolean | null>(mockInterview.hasGiven);
+  const [feedback, setFeedback] = useState(mockInterview.feedback || '');
+  const [answers, setAnswers] = useState<Record<string, MockInterviewAnswerRecord>>(
+    mockInterview.answers || {}
+  );
+  const [recordingId, setRecordingId] = useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const [recError, setRecError] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState('');
 
-  React.useEffect(() => {
-    setState(mockInterview);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    setHasGiven(mockInterview.hasGiven);
+    setFeedback(mockInterview.feedback || '');
+    setAnswers(mockInterview.answers || {});
   }, [mockInterview]);
 
-  const handleSave = async () => {
-    setSavedMsg('');
-    await onSave(state);
-    setSavedMsg('Mock Interview status saved.');
+  const stopRecording = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+    setRecordingId(null);
+  };
+
+  const startRecording = async (questionId: string, limitSeconds: number) => {
+    setRecError(null);
+    if (recordingId) stopRecording();
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks: BlobPart[] = [];
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+          setAnswers((prev) => ({
+            ...prev,
+            [questionId]: {
+              questionId,
+              transcript: prev[questionId]?.transcript || '',
+              audioDataUrl: dataUrl,
+              durationSeconds: limitSeconds - secondsLeft,
+            },
+          }));
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      // Optional browser speech-to-text transcription
+      const win = window as unknown as {
+        SpeechRecognition?: new () => {
+          continuous: boolean;
+          interimResults: boolean;
+          lang: string;
+          onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+          start: () => void;
+          stop: () => void;
+        };
+        webkitSpeechRecognition?: new () => {
+          continuous: boolean;
+          interimResults: boolean;
+          lang: string;
+          onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+          start: () => void;
+          stop: () => void;
+        };
+      };
+      const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+      if (SpeechRec) {
+        const recognition = new SpeechRec();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+        recognition.onresult = (event) => {
+          let fullText = '';
+          for (let i = 0; i < event.results.length; i++) {
+            fullText += event.results[i][0].transcript + ' ';
+          }
+          setAnswers((prev) => ({
+            ...prev,
+            [questionId]: {
+              ...(prev[questionId] || { questionId, durationSeconds: limitSeconds }),
+              transcript: fullText.trim(),
+            },
+          }));
+        };
+        recognition.start();
+        recognitionRef.current = recognition;
+      }
+
+      recorder.start();
+      setRecordingId(questionId);
+      setSecondsLeft(limitSeconds);
+
+      timerRef.current = setInterval(() => {
+        setSecondsLeft((prev) => {
+          if (prev <= 1) {
+            stopRecording();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } catch {
+      setRecError(
+        'Microphone access unavailable or denied. You can still type or edit your transcript directly below the question.'
+      );
+    }
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-[#171A2E]">Mock Interview</h2>
           <p className="text-xs text-[#68738A]">Have you given the mock interview?</p>
         </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="btn-waou-outline px-3 py-1.5 text-xs font-semibold"
-        >
-          Back
-        </button>
+        <div className="px-3.5 py-1.5 rounded-xl bg-[#FAFBFF] border border-[#E9EAF2] text-right">
+          <span className="text-[11px] text-[#68738A] block">Mock Interview Score</span>
+          <span className="text-base font-bold text-[#5368EA]">
+            {mockInterview.totalScore || 0} / 25
+          </span>
+        </div>
       </div>
 
       <div className="flex gap-3">
         <button
           type="button"
           onClick={() => {
-            setPracticeOpen(false);
-            setState((prev) => ({ ...prev, hasGiven: true }));
+            setHasGiven(true);
+            onSave({ hasGiven: true, feedback });
           }}
           className={`flex-1 py-2.5 rounded-xl border text-xs font-semibold ${
-            state.hasGiven === true
+            hasGiven === true
               ? 'border-[#5368EA] bg-[#DDEBFF]/50 text-[#5368EA]'
               : 'border-[#E9EAF2] bg-[#FAFBFF] text-[#68738A]'
           }`}
@@ -647,9 +793,12 @@ export function MockInterviewView({
         </button>
         <button
           type="button"
-          onClick={() => setState((prev) => ({ ...prev, hasGiven: false }))}
+          onClick={() => {
+            setHasGiven(false);
+            onSave({ hasGiven: false });
+          }}
           className={`flex-1 py-2.5 rounded-xl border text-xs font-semibold ${
-            state.hasGiven === false
+            hasGiven === false
               ? 'border-[#5368EA] bg-[#DDEBFF]/50 text-[#5368EA]'
               : 'border-[#E9EAF2] bg-[#FAFBFF] text-[#68738A]'
           }`}
@@ -658,65 +807,133 @@ export function MockInterviewView({
         </button>
       </div>
 
-      {state.hasGiven === true && (
-        <div className="space-y-2">
-          <label className="block text-xs font-semibold text-[#171A2E]">
-            Mock Interview Feedback
-          </label>
+      {hasGiven === true && (
+        <div className="space-y-3 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-[#171A2E]">
+              Mock Interview Completed (25 / 25 points allocated)
+            </span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </div>
           <textarea
             rows={4}
-            value={state.feedback}
-            onChange={(e) => setState((prev) => ({ ...prev, feedback: e.target.value }))}
-            placeholder="Share feedback received during your mock interview..."
-            className="w-full rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] px-3.5 py-2.5 text-xs text-[#171A2E]"
+            value={feedback}
+            onChange={(e) => setFeedback(e.target.value)}
+            placeholder="Enter and review your mock interview feedback..."
+            className="w-full rounded-xl border border-[#E9EAF2] bg-white px-3.5 py-2.5 text-xs text-[#171A2E]"
           />
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-emerald-700 font-medium">{savedMsg}</span>
+            <button
+              type="button"
+              onClick={async () => {
+                setSavedMsg('');
+                await onSave({ hasGiven: true, feedback });
+                setSavedMsg('Mock interview feedback saved.');
+              }}
+              disabled={saving}
+              className="btn-waou-gradient px-5 py-2 text-xs font-semibold"
+            >
+              Save Feedback
+            </button>
+          </div>
         </div>
       )}
 
-      {state.hasGiven === false && (
+      {hasGiven === false && (
         <div className="space-y-3">
-          <button
-            type="button"
-            onClick={() => setPracticeOpen(true)}
-            className="btn-waou-outline px-4 py-2.5 text-xs font-semibold"
-          >
-            Give Mock Interview
-          </button>
-
-          {practiceOpen && (
-            <div className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] p-4 space-y-2">
-              <p className="text-xs font-semibold text-[#171A2E]">
-                Mock Interview Preparation Prompts
-              </p>
-              <p className="text-[11px] text-[#68738A]">
-                1. Summarize your problem &amp; solution in 60 seconds. 2. Explain unit economics
-                and customer acquisition. 3. Justify your Fund Ask &amp; 18-month milestones.
-              </p>
-              <textarea
-                rows={4}
-                value={state.practiceNotes}
-                onChange={(e) =>
-                  setState((prev) => ({ ...prev, practiceNotes: e.target.value }))
-                }
-                placeholder="Write your mock interview responses..."
-                className="w-full rounded-lg border border-[#E9EAF2] bg-white px-3 py-2 text-xs text-[#171A2E]"
-              />
+          {recError && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              {recError}
             </div>
           )}
+
+          {MOCK_INTERVIEW_QUESTIONS.map((q, idx) => {
+            const ans = answers[q.id];
+            const isRecording = recordingId === q.id;
+            return (
+              <div
+                key={q.id}
+                className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] p-4 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#171A2E]">
+                    Q{idx + 1}. {q.prompt} ({q.seconds} seconds)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {isRecording ? (
+                      <button
+                        type="button"
+                        onClick={stopRecording}
+                        className="rounded-lg bg-red-600 text-white px-3 py-1.5 text-[11px] font-semibold inline-flex items-center gap-1"
+                      >
+                        <Square className="w-3 h-3" />
+                        Stop ({secondsLeft}s)
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => startRecording(q.id, q.seconds)}
+                        className="btn-waou-outline px-3 py-1.5 text-[11px] font-semibold inline-flex items-center gap-1"
+                      >
+                        <Mic className="w-3 h-3 text-[#5368EA]" />
+                        {ans?.audioDataUrl ? 'Re-record' : 'Record Voice'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {ans?.audioDataUrl && (
+                  <audio controls src={ans.audioDataUrl} className="w-full h-8" />
+                )}
+
+                <textarea
+                  rows={2}
+                  value={ans?.transcript || ''}
+                  onChange={(e) =>
+                    setAnswers((prev) => ({
+                      ...prev,
+                      [q.id]: {
+                        questionId: q.id,
+                        transcript: e.target.value,
+                        audioDataUrl: prev[q.id]?.audioDataUrl,
+                        durationSeconds: prev[q.id]?.durationSeconds || q.seconds,
+                      },
+                    }))
+                  }
+                  placeholder="Voice transcript appears here (editable for review)..."
+                  className="w-full rounded-lg border border-[#E9EAF2] bg-white px-3 py-2 text-xs text-[#171A2E]"
+                />
+                {ans?.feedback && (
+                  <p className="text-[11px] text-[#475569]">
+                    <strong>Evaluation:</strong> {ans.feedback}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-xs text-emerald-700 font-medium">{savedMsg}</span>
+            <button
+              type="button"
+              onClick={async () => {
+                setSavedMsg('');
+                await onSave({
+                  hasGiven: false,
+                  answers,
+                  evaluateAnswers: true,
+                });
+                setSavedMsg('Mock interview answers evaluated.');
+              }}
+              disabled={saving}
+              className="btn-waou-gradient px-5 py-2 text-xs font-semibold disabled:opacity-60"
+            >
+              {saving ? 'Evaluating...' : 'Evaluate Mock Interview'}
+            </button>
+          </div>
         </div>
       )}
-
-      <div className="flex items-center justify-between pt-2">
-        <span className="text-xs text-emerald-700 font-medium">{savedMsg}</span>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="btn-waou-gradient px-5 py-2.5 text-xs font-semibold disabled:opacity-60"
-        >
-          {saving ? 'Saving...' : 'Save Mock Interview'}
-        </button>
-      </div>
     </div>
   );
 }
@@ -725,7 +942,7 @@ export function WaouEmailOutlookView({
   outreach,
   onSubmitOutreach,
   saving,
-  onBack,
+  contextSummary,
 }: {
   outreach: OutreachEmailRecord[];
   onSubmitOutreach: (entry: {
@@ -736,13 +953,27 @@ export function WaouEmailOutlookView({
     body: string;
   }) => Promise<void>;
   saving: boolean;
-  onBack: () => void;
+  contextSummary: {
+    companyName: string;
+    oneLiner: string;
+    selectedDeckLabel: string;
+    pitchScore: number;
+    conceptScore: number;
+    financialScore: number;
+    valuationScore: number;
+    dueDiligenceScore: number;
+    fundAsk: string;
+  };
 }) {
   const [investorName, setInvestorName] = useState('');
   const [investorFirm, setInvestorFirm] = useState('');
   const [investorEmail, setInvestorEmail] = useState('');
-  const [subject, setSubject] = useState('');
-  const [body, setBody] = useState('');
+  const [subject, setSubject] = useState(
+    `${contextSummary.companyName || 'Startup'} — Tailored Investor Introduction`
+  );
+  const [body, setBody] = useState(
+    `Dear [Investor Name],\n\nOn behalf of ${contextSummary.companyName || 'our company'} (${contextSummary.oneLiner || 'Company One-Liner'}), we are sharing our latest fundraising dossier prepared on WaoU Fund:\n- Selected Deck: ${contextSummary.selectedDeckLabel} (${contextSummary.pitchScore}/250)\n- Concept Note: ${contextSummary.conceptScore}/75 | Financial Forecast: ${contextSummary.financialScore}/250 | Tentative Valuation: ${contextSummary.valuationScore}/50\n- Due Diligence Readiness: ${contextSummary.dueDiligenceScore}/200\n- Funding Ask: ${contextSummary.fundAsk || 'As detailed in our Fund Ask section'}\n\nWarm regards,\nWaoU Platform Team`
+  );
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -753,33 +984,30 @@ export function WaouEmailOutlookView({
       setInvestorName('');
       setInvestorFirm('');
       setInvestorEmail('');
-      setSubject('');
-      setBody('');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to queue investor outreach.');
     }
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-6 space-y-5">
-      <div className="flex items-center justify-between">
+    <div className="bg-white rounded-2xl border border-[#E9EAF2] p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-[#171A2E]">WaoU Email Outlook</h2>
           <p className="text-xs text-[#68738A]">
-            Personalized investor-outreach emails prepared and controlled/sent by the WaoU platform
-            team on behalf of your company (not dispatched from your personal mailbox).
+            Tailored investor emails prepared and sent by WaoU / the authorised platform team on
+            behalf of your company (unscored; excluded from FRS).
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="btn-waou-outline px-3 py-1.5 text-xs font-semibold"
-        >
-          Back
-        </button>
+        <span className="px-3 py-1 rounded-full bg-[#DDEBFF]/60 text-[#5368EA] text-xs font-semibold">
+          Email to Investor
+        </span>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-3 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] p-4"
+      >
         {error && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
             {error}
@@ -814,28 +1042,27 @@ export function WaouEmailOutlookView({
           required
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
-          placeholder="Outreach Email Subject *"
+          placeholder="Tailored Email Subject *"
           className="w-full rounded-lg border border-[#E9EAF2] bg-white px-3 py-2 text-xs text-[#171A2E]"
         />
         <textarea
-          rows={4}
+          rows={5}
           required
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          placeholder="Personalized investor outreach draft for WaoU Platform Team review & dispatch *"
           className="w-full rounded-lg border border-[#E9EAF2] bg-white px-3 py-2 text-xs text-[#171A2E]"
         />
         <div className="flex items-center justify-between">
           <span className="text-[11px] text-[#68738A] flex items-center gap-1">
             <Mail className="w-3.5 h-3.5 text-[#5368EA]" />
-            Controlled by: WaoU Platform Team
+            Controlled &amp; Sent by: WaoU / Authorised Platform Team
           </span>
           <button
             type="submit"
             disabled={saving}
             className="btn-waou-gradient px-5 py-2 text-xs font-semibold disabled:opacity-60"
           >
-            {saving ? 'Submitting...' : 'Submit for WaoU Outreach'}
+            {saving ? 'Preparing...' : 'Email to Investor'}
           </button>
         </div>
       </form>
@@ -843,7 +1070,7 @@ export function WaouEmailOutlookView({
       {outreach.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-xs font-bold text-[#171A2E]">
-            WaoU Outreach Queue ({outreach.length})
+            WaoU Investor Outreach Log ({outreach.length})
           </h3>
           {outreach.map((item) => (
             <div

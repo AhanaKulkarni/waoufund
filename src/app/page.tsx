@@ -72,6 +72,9 @@ export default function HomePage() {
             <p className="text-xl sm:text-2xl font-medium text-[#68738A]">
               Register for Free
             </p>
+            <p className="text-sm sm:text-base font-medium text-[#5368EA] -mt-2">
+              Register for free to raise funds in 30 days.
+            </p>
 
             {/* EXACTLY THREE BUTTONS IN ONE HORIZONTAL ROW */}
             <div className="flex flex-row flex-wrap items-center gap-3 pt-2">
@@ -96,13 +99,13 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* RIGHT SIDE — PITCH EVALUATION SCORE (5 SEGMENTS + DYNAMIC NEEDLE + LABEL) */}
+          {/* RIGHT SIDE — FUNDABILITY READINESS SCORE (5 SEGMENTS + DYNAMIC NEEDLE + LABEL) */}
           <div className="lg:col-span-5 flex flex-col items-center lg:items-end justify-center">
             <div className="w-full max-w-[380px] xl:max-w-[410px] bg-white/95 border border-[#E9EAF2] rounded-3xl px-7 py-6 shadow-sm flex flex-col items-center gap-3">
               <FrsMeter score={75} size="lg" />
 
               <div className="text-sm sm:text-base font-semibold text-[#171A2E] tracking-tight text-center">
-                Pitch Evaluation Score (PES)
+                Fundability Readiness Score (FRS)
               </div>
             </div>
           </div>
@@ -177,10 +180,10 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-14 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#68738A]">
           <span>&copy; {new Date().getFullYear()} WaoU Fund. All rights reserved.</span>
           <a
-            href="mailto:support@waoufund.com"
+            href="mailto:info@waoufund.com"
             className="text-[#5368EA] font-medium hover:underline"
           >
-            support@waoufund.com
+            info@waoufund.com
           </a>
         </div>
       </footer>

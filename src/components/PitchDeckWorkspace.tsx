@@ -1,0 +1,594 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import {
+  Upload,
+  Plus,
+  Trash2,
+  Sparkles,
+  CheckCircle2,
+  Loader2,
+  Eye,
+  X,
+  FileText,
+} from 'lucide-react';
+import { PITCH_DECK_SECTIONS } from '@/lib/iteration4Data';
+import type { PitchDeckLibraryState, PitchDeckRecord } from '@/lib/store';
+
+interface PitchDeckWorkspaceProps {
+  library: PitchDeckLibraryState;
+  onLibraryChange: (library: PitchDeckLibraryState) => void;
+}
+
+export default function PitchDeckWorkspace({
+  library,
+  onLibraryChange,
+}: PitchDeckWorkspaceProps) {
+  const [selectedSectionId, setSelectedSectionId] = useState<string>(PITCH_DECK_SECTIONS[0].id);
+  const [founderText, setFounderText] = useState('');
+  const [aiSuggestedText, setAiSuggestedText] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [savingSection, setSavingSection] = useState(false);
+  const [askingAi, setAskingAi] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [showUpdatedDeckModal, setShowUpdatedDeckModal] = useState(false);
+
+  const selectedDeck: PitchDeckRecord | null =
+    library.primaryDecks.find((d) => d.id === library.selectedDeckId) ||
+    library.versions.find((d) => d.id === library.selectedDeckId) ||
+    library.primaryDecks[0] ||
+    library.versions[0] ||
+    null;
+
+  const activeSpec =
+    PITCH_DECK_SECTIONS.find((s) => s.id === selectedSectionId) || PITCH_DECK_SECTIONS[0];
+  const activeSection = selectedDeck?.sections?.[activeSpec.id];
+
+  useEffect(() => {
+    if (activeSection) {
+      setFounderText(activeSection.founderText || '');
+      setAiSuggestedText(activeSection.aiSuggestedText || '');
+    } else {
+      setFounderText('');
+      setAiSuggestedText('');
+    }
+    setStatusMsg(null);
+  }, [selectedDeck?.id, activeSpec.id, activeSection]);
+
+  const all12Completed = Boolean(
+    selectedDeck &&
+      PITCH_DECK_SECTIONS.every((s) => Boolean(selectedDeck.sections?.[s.id]?.acceptedText?.trim()))
+  );
+
+  const handleUpload = async (file: File, kind: 'primary' | 'version') => {
+    setError(null);
+    setStatusMsg(null);
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('kind', kind);
+      if (kind === 'version' && selectedDeck) {
+        formData.append('baseDeckId', selectedDeck.id);
+      }
+
+      const res = await fetch('/api/deck/versions', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to upload pitch deck.');
+      }
+      onLibraryChange(data.library);
+      setStatusMsg(
+        kind === 'primary'
+          ? `Uploaded ${data.deck.label} (${data.deck.fileName}).`
+          : `Saved ${data.deck.label} (${data.deck.fileName}).`
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Upload failed.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSelectDeck = async (deckId: string) => {
+    setError(null);
+    const res = await fetch('/api/deck/versions', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'select', deckId }),
+    });
+    const data = await res.json();
+    if (res.ok && data.library) {
+      onLibraryChange(data.library);
+    }
+  };
+
+  const handleRemoveDeck = async (deckId: string) => {
+    setError(null);
+    const res = await fetch(`/api/deck/versions?deckId=${encodeURIComponent(deckId)}`, {
+      method: 'DELETE',
+    });
+    const data = await res.json();
+    if (res.ok && data.library) {
+      onLibraryChange(data.library);
+    }
+  };
+
+  const handleAskAi = async () => {
+    if (!selectedDeck) return;
+    setError(null);
+    setAskingAi(true);
+    try {
+      const res = await fetch('/api/deck/versions', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'ask_ai',
+          deckId: selectedDeck.id,
+          sectionId: activeSpec.id,
+          founderText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Unable to generate AI suggestion.');
+      }
+      onLibraryChange(data.library);
+      setAiSuggestedText(data.section?.aiSuggestedText || '');
+      setStatusMsg('AI suggestion generated below for your review.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'AI suggestion failed.');
+    } finally {
+      setAskingAi(false);
+    }
+  };
+
+  const handleSaveSection = async () => {
+    if (!selectedDeck) return;
+    setError(null);
+    setSavingSection(true);
+    try {
+      const res = await fetch('/api/deck/versions', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_section',
+          deckId: selectedDeck.id,
+          sectionId: activeSpec.id,
+          founderText,
+          aiSuggestedText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to save section.');
+      }
+      onLibraryChange(data.library);
+      setStatusMsg(
+        `Saved & re-evaluated "${activeSpec.label}": ${data.section.score} / ${activeSpec.maxScore} pts.`
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Save failed.');
+    } finally {
+      setSavingSection(false);
+    }
+  };
+
+  const hasAnyDeck = library.primaryDecks.length > 0 || library.versions.length > 0;
+
+  return (
+    <div className="space-y-4">
+      {/* Header Card: Segment Score & Primary / Versioned Decks */}
+      <div className="bg-white rounded-2xl border border-[#E9EAF2] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-bold text-[#171A2E]">Pitch Deck Evaluation</h1>
+            <p className="text-xs text-[#68738A]">
+              Manage up to 3 primary pitch decks and up to 5 updated versions without overwriting
+              earlier files.
+            </p>
+          </div>
+          <div className="px-3.5 py-1.5 rounded-xl bg-[#FAFBFF] border border-[#E9EAF2] text-right">
+            <span className="text-[11px] text-[#68738A] block">Pitch Deck Score</span>
+            <span className="text-base font-bold text-[#5368EA]">
+              {selectedDeck ? selectedDeck.totalScore : 0} / 250
+            </span>
+          </div>
+        </div>
+
+        {error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-700">
+            {error}
+          </div>
+        )}
+        {statusMsg && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-800">
+            {statusMsg}
+          </div>
+        )}
+
+        {/* Initial Large Upload Panel ONLY when no deck is uploaded yet */}
+        {!hasAnyDeck && (
+          <label className="block border-2 border-dashed border-[#E9EAF2] hover:border-[#5368EA]/50 rounded-2xl p-6 bg-[#FAFBFF] text-center cursor-pointer transition-colors">
+            <input
+              type="file"
+              accept=".pdf,.ppt,.pptx"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleUpload(f, 'primary');
+              }}
+            />
+            {uploading ? (
+              <div className="flex flex-col items-center gap-2 py-2">
+                <Loader2 className="w-6 h-6 animate-spin text-[#5368EA]" />
+                <span className="text-xs font-medium text-[#5368EA]">
+                  Uploading &amp; Extracting 12 Sections...
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 py-2">
+                <Upload className="w-6 h-6 text-[#5368EA]" />
+                <span className="text-sm font-semibold text-[#171A2E]">
+                  Upload Your Primary Pitch Deck (PDF, PPT, PPTX)
+                </span>
+                <span className="text-xs text-[#68738A]">
+                  You can store up to 3 primary decks and 5 updated versions.
+                </span>
+              </div>
+            )}
+          </label>
+        )}
+
+        {/* Primary Pitch Decks (Max 3) — Compact Selectable Tiles */}
+        {hasAnyDeck && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#171A2E]">
+                Primary Pitch Decks ({library.primaryDecks.length} / 3)
+              </span>
+              {library.primaryDecks.length < 3 && (
+                <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] hover:bg-white px-2.5 py-1 text-xs font-semibold text-[#5368EA]">
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Primary Deck</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.ppt,.pptx"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUpload(f, 'primary');
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {library.primaryDecks.map((deck) => {
+                const isSelected = selectedDeck?.id === deck.id;
+                return (
+                  <div
+                    key={deck.id}
+                    className={`rounded-xl border p-3 transition-all flex flex-col justify-between gap-2 ${
+                      isSelected
+                        ? 'border-[#5368EA] bg-[#DDEBFF]/30 shadow-xs'
+                        : 'border-[#E9EAF2] bg-[#FAFBFF] hover:bg-white'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectDeck(deck.id)}
+                      className="text-left space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-[#171A2E]">{deck.label}</span>
+                        {isSelected && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#5368EA] text-white">
+                            Selected
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#475569] truncate">{deck.fileName}</p>
+                      <p className="text-[11px] font-semibold text-[#5368EA]">
+                        {deck.totalScore} / 250 pts
+                      </p>
+                    </button>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDeck(deck.id)}
+                        className="text-[11px] text-red-600 hover:text-red-700 inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Separate Area: Updated Decks / Versions (Max 5) */}
+            <div className="pt-3 border-t border-[#E9EAF2] space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#171A2E]">
+                  Updated Deck Versions ({library.versions.length} / 5)
+                </span>
+                {library.versions.length < 5 && (
+                  <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] hover:bg-white px-2.5 py-1 text-xs font-semibold text-[#5368EA]">
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Upload Updated Version</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.ppt,.pptx"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleUpload(f, 'version');
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+
+              {library.versions.length === 0 ? (
+                <p className="text-[11px] text-[#68738A]">
+                  No updated versions uploaded yet. Uploading a version preserves all primary decks.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {library.versions.map((ver) => {
+                    const isSelected = selectedDeck?.id === ver.id;
+                    return (
+                      <div
+                        key={ver.id}
+                        className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 ${
+                          isSelected
+                            ? 'border-[#5368EA] bg-[#DDEBFF]/30'
+                            : 'border-[#E9EAF2] bg-[#FAFBFF]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSelectDeck(ver.id)}
+                          className="text-left min-w-0 flex-1"
+                        >
+                          <div className="text-[11px] font-bold text-[#171A2E]">{ver.label}</div>
+                          <div className="text-[10px] text-[#68738A] truncate">{ver.fileName}</div>
+                          <div className="text-[10px] font-semibold text-[#5368EA]">
+                            {ver.totalScore} / 250
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDeck(ver.id)}
+                          aria-label={`Remove ${ver.label}`}
+                          className="text-red-500 hover:text-red-700 p-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 12 Scored Sections Selector + Active Section Review Workspace */}
+      {selectedDeck && (
+        <div className="bg-white rounded-2xl border border-[#E9EAF2] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#171A2E]">
+                12 Scored Pitch Deck Sections — {selectedDeck.label}
+              </h2>
+              <p className="text-[11px] text-[#68738A]">
+                Select any section to review extracted text, edit manually, ask AI to improve, and
+                re-evaluate.
+              </p>
+            </div>
+            {all12Completed && (
+              <button
+                type="button"
+                onClick={() => setShowUpdatedDeckModal(true)}
+                className="btn-waou-gradient px-4 py-2 text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                View Updated Pitch Deck
+              </button>
+            )}
+          </div>
+
+          {/* 12 Section Pills */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+            {PITCH_DECK_SECTIONS.map((sec, idx) => {
+              const secState = selectedDeck.sections?.[sec.id];
+              const isSelected = activeSpec.id === sec.id;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => setSelectedSectionId(sec.id)}
+                  className={`rounded-xl border px-3 py-2 text-left transition-all flex items-center justify-between gap-2 ${
+                    isSelected
+                      ? 'border-[#5368EA] bg-[#DDEBFF]/35'
+                      : 'border-[#E9EAF2] bg-[#FAFBFF] hover:bg-white'
+                  }`}
+                >
+                  <span className="text-xs font-medium text-[#171A2E] truncate">
+                    {idx + 1}. {sec.label}
+                  </span>
+                  <span className="text-[11px] font-bold text-[#5368EA] flex-shrink-0">
+                    {secState?.score || 0}/{sec.maxScore}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Active Section Review: Step 1 Extract -> Step 2 Founder Edit -> Step 3 Ask AI -> Step 4 Save & Re-evaluate */}
+          <div className="rounded-2xl border border-[#E9EAF2] bg-[#FAFBFF] p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#171A2E]">{activeSpec.label}</h3>
+                {activeSpec.hint && (
+                  <p className="text-[11px] text-[#5368EA]">{activeSpec.hint}</p>
+                )}
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-white border border-[#E9EAF2] text-xs font-bold text-[#5368EA]">
+                {activeSection?.score || 0} / {activeSpec.maxScore} pts
+              </span>
+            </div>
+
+            {activeSection?.feedback && (
+              <p className="text-[11px] text-[#475569] bg-white rounded-lg border border-[#E9EAF2] px-3 py-2">
+                <strong className="text-[#171A2E]">Evaluation Feedback:</strong>{' '}
+                {activeSection.feedback}
+              </p>
+            )}
+
+            {/* Step 1: Extracted Source Text */}
+            <div>
+              <label className="block text-[11px] font-semibold text-[#171A2E] mb-1">
+                1. Extracted Source Text (from {selectedDeck.fileName})
+              </label>
+              <div className="rounded-xl border border-[#E9EAF2] bg-white px-3.5 py-2.5 text-xs text-[#334155] leading-relaxed">
+                {activeSection?.extractedText || 'No extracted text available.'}
+              </div>
+            </div>
+
+            {/* Step 2: Founder-Edited Version */}
+            <div>
+              <label className="block text-[11px] font-semibold text-[#171A2E] mb-1">
+                2. Founder-Edited Text
+              </label>
+              <textarea
+                rows={4}
+                value={founderText}
+                onChange={(e) => setFounderText(e.target.value)}
+                placeholder={`Enter or refine your updated version for ${activeSpec.label}...`}
+                className="w-full rounded-xl border border-[#E9EAF2] bg-white px-3.5 py-2.5 text-xs text-[#171A2E] focus:outline-none focus:border-[#5368EA]"
+              />
+            </div>
+
+            {/* Step 3: Ask AI to Improve (Reviewable & Editable, Never Silently Applied) */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={handleAskAi}
+                  disabled={askingAi}
+                  className="btn-waou-outline px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  {askingAi ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5 text-[#5368EA]" />
+                  )}
+                  Ask AI to Improve
+                </button>
+
+                {aiSuggestedText && (
+                  <button
+                    type="button"
+                    onClick={() => setFounderText(aiSuggestedText)}
+                    className="text-xs font-semibold text-[#5368EA] hover:underline"
+                  >
+                    Accept AI Suggestion into Founder Edit
+                  </button>
+                )}
+              </div>
+
+              {aiSuggestedText && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#5368EA] mb-1">
+                    3. AI-Suggested Text (Review &amp; Edit Before Accepting)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={aiSuggestedText}
+                    onChange={(e) => setAiSuggestedText(e.target.value)}
+                    className="w-full rounded-xl border border-[#5368EA]/30 bg-white px-3.5 py-2.5 text-xs text-[#171A2E]"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Step 4: Save & Re-evaluate */}
+            <div className="flex items-center justify-end pt-1">
+              <button
+                type="button"
+                onClick={handleSaveSection}
+                disabled={savingSection}
+                className="btn-waou-gradient px-5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+              >
+                {savingSection ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                Save &amp; Re-evaluate Section
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Updated Pitch Deck Modal */}
+      {showUpdatedDeckModal && selectedDeck && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+          <div className="bg-white rounded-2xl border border-[#E9EAF2] w-full max-w-3xl max-h-[88vh] flex flex-col shadow-xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#E9EAF2]">
+              <div className="flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#5368EA]" />
+                <h3 className="text-base font-bold text-[#171A2E]">
+                  Updated Pitch Deck — {selectedDeck.label} ({selectedDeck.totalScore} / 250)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowUpdatedDeckModal(false)}
+                className="p-1 text-[#68738A] hover:text-[#171A2E]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto space-y-3">
+              {PITCH_DECK_SECTIONS.map((sec, idx) => {
+                const s = selectedDeck.sections?.[sec.id];
+                return (
+                  <div
+                    key={sec.id}
+                    className="rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] p-4 space-y-1"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#171A2E]">
+                        Slide {idx + 1}: {sec.label}
+                      </span>
+                      <span className="text-xs font-semibold text-[#5368EA]">
+                        {s?.score || 0} / {sec.maxScore}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#334155] whitespace-pre-wrap">
+                      {s?.acceptedText || 'No saved content.'}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

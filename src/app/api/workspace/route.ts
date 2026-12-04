@@ -7,100 +7,118 @@ import {
   WebsiteEvalState,
   MockInterviewState,
   OutreachEmailRecord,
-  FrsState,
+  ScoredSegmentState,
+  PitchDeckLibraryState,
 } from '@/lib/store';
 import {
-  PITCH_DECK_SECTIONS,
   CONCEPT_NOTE_SECTIONS,
-  FINANCIAL_VALUATION_SECTIONS,
+  WEBSITE_EVAL_SECTIONS,
+  FINANCIAL_FORECAST_SECTIONS,
+  TENTATIVE_VALUATION_SECTIONS,
+  SEGMENT_MAX_SCORES,
 } from '@/lib/iteration4Data';
+import {
+  evaluateScoredSegment,
+  evaluateWebsiteSegment,
+  evaluateMockInterviewAnswers,
+} from '@/lib/scoring';
 
-function buildInitialPitchSections(
-  existing: Record<string, string> | undefined,
-  frs: FrsState | undefined,
-  companyName: string,
-  companyOneLiner: string
-): Record<string, string> {
-  const result: Record<string, string> = {};
-  const deckName = frs?.fileName || '';
-  const problemArea = frs?.areas?.find((a) => a.id === 'problem' || a.name.toLowerCase().includes('problem'));
-  const summary = problemArea?.approvedContent || problemArea?.generatedContent || '';
-
-  for (const sec of PITCH_DECK_SECTIONS) {
-    if (existing && typeof existing[sec.id] === 'string' && existing[sec.id].trim()) {
-      result[sec.id] = existing[sec.id];
-      continue;
-    }
-
-    if (sec.id === 'cover_page' && (companyName || deckName)) {
-      result[sec.id] = [companyName, companyOneLiner, deckName ? `Source Deck: ${deckName}` : '']
-        .filter(Boolean)
-        .join(' — ');
-    } else if (sec.id === 'solution' && companyOneLiner) {
-      result[sec.id] = `One-Liner: ${companyOneLiner}`;
-    } else if (sec.id === 'problem_statement' && summary) {
-      result[sec.id] = `Extracted from deck evaluation: ${summary}`;
-    } else {
-      result[sec.id] = '';
-    }
+function getOrCreateScoredSegment(
+  existing: ScoredSegmentState | undefined,
+  specs: typeof CONCEPT_NOTE_SECTIONS
+): ScoredSegmentState {
+  if (existing && existing.sections) {
+    return existing;
   }
-  return result;
+  const sections: ScoredSegmentState['sections'] = {};
+  for (const s of specs) {
+    sections[s.id] = {
+      content: '',
+      score: 0,
+      feedback: 'Not yet evaluated.',
+    };
+  }
+  return { sections, totalScore: 0 };
 }
 
-function buildInitialConceptNote(
-  existing: Record<string, string> | undefined,
-  pitchSections: Record<string, string>,
-  frs: FrsState | undefined,
-  companyName: string,
-  companyOneLiner: string,
-  companyWebsite: string
-): Record<string, string> {
-  const result: Record<string, string> = {};
-  const hasDeck = Boolean(frs?.fileName);
-
-  for (const sec of CONCEPT_NOTE_SECTIONS) {
-    if (existing && typeof existing[sec.id] === 'string') {
-      result[sec.id] = existing[sec.id];
-      continue;
-    }
-
-    // ~50% sourced from pitch deck & company profile; never fabricate patents, traction, or achievements
-    if (sec.id === 'usp_different') {
-      result[sec.id] = pitchSections.usp_moat || '';
-    } else if (sec.id === 'about_product') {
-      const parts = [
-        companyName ? `Company: ${companyName}` : '',
-        companyOneLiner ? `Summary: ${companyOneLiner}` : '',
-        pitchSections.solution ? `From Pitch Deck: ${pitchSections.solution}` : '',
-        companyWebsite ? `Website: ${companyWebsite}` : '',
-      ].filter(Boolean);
-      result[sec.id] = parts.join('\n');
-    } else if (sec.id === 'benefits') {
-      result[sec.id] = pitchSections.problem_statement
-        ? `Addresses: ${pitchSections.problem_statement}`
-        : '';
-    } else if (sec.id === 'applicability') {
-      result[sec.id] = pitchSections.market_opportunity || '';
-    } else if (sec.id === 'future_plans') {
-      result[sec.id] = pitchSections.gtm_strategy || '';
-    } else if (sec.id === 'patent' || sec.id === 'current_traction') {
-      // Never fabricate patents or traction; leave blank for founder verification/input
-      result[sec.id] = hasDeck ? '' : '';
-    } else {
-      result[sec.id] = '';
-    }
+function getOrCreateWebsiteEval(
+  existing: WebsiteEvalState | undefined,
+  defaultUrl: string
+): WebsiteEvalState {
+  if (existing && existing.sections) {
+    return existing;
   }
-  return result;
+  const sections: WebsiteEvalState['sections'] = {};
+  for (const s of WEBSITE_EVAL_SECTIONS) {
+    sections[s.id] = { content: '', score: 0, feedback: 'Not yet evaluated.' };
+  }
+  return {
+    hasWebsite: defaultUrl ? true : null,
+    websiteUrl: defaultUrl || '',
+    websitePrompt: '',
+    generatedWebsiteSummary: '',
+    sections,
+    totalScore: 0,
+  };
 }
 
-function buildInitialFinancialValuation(
-  existing: Record<string, string> | undefined
-): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const sec of FINANCIAL_VALUATION_SECTIONS) {
-    result[sec.id] = existing?.[sec.id] || '';
-  }
-  return result;
+function computeFrsBreakdown(db: ReturnType<typeof readDb>, userId: string) {
+  const library: PitchDeckLibraryState = db.pitchDeckLibraryByUser[userId] || {
+    primaryDecks: [],
+    versions: [],
+    selectedDeckId: null,
+  };
+  const selectedDeck =
+    library.primaryDecks.find((d) => d.id === library.selectedDeckId) ||
+    library.versions.find((d) => d.id === library.selectedDeckId) ||
+    library.primaryDecks[0] ||
+    null;
+
+  const pitchDeck = Math.min(SEGMENT_MAX_SCORES.pitchDeck, selectedDeck?.totalScore || 0);
+  const conceptNote = Math.min(
+    SEGMENT_MAX_SCORES.conceptNote,
+    db.conceptNoteEvalByUser[userId]?.totalScore || 0
+  );
+  const websiteEval = Math.min(
+    SEGMENT_MAX_SCORES.websiteEval,
+    db.websiteEvalByUser[userId]?.totalScore || 0
+  );
+  const financialForecast = Math.min(
+    SEGMENT_MAX_SCORES.financialForecast,
+    db.financialForecastByUser[userId]?.totalScore || 0
+  );
+  const tentativeValuation = Math.min(
+    SEGMENT_MAX_SCORES.tentativeValuation,
+    db.tentativeValuationByUser[userId]?.totalScore || 0
+  );
+  const dueDiligence = Math.min(
+    SEGMENT_MAX_SCORES.dueDiligence,
+    db.dueDiligenceEvalByUser[userId]?.totalScore || 0
+  );
+  const mockInterview = Math.min(
+    SEGMENT_MAX_SCORES.mockInterview,
+    db.mockInterviewByUser[userId]?.totalScore || 0
+  );
+
+  const totalFrs =
+    pitchDeck +
+    conceptNote +
+    websiteEval +
+    financialForecast +
+    tentativeValuation +
+    dueDiligence +
+    mockInterview;
+
+  return {
+    pitchDeck,
+    conceptNote,
+    websiteEval,
+    financialForecast,
+    tentativeValuation,
+    dueDiligence,
+    mockInterview,
+    totalFrs,
+  };
 }
 
 export async function GET() {
@@ -110,43 +128,47 @@ export async function GET() {
   }
 
   const db = readDb();
-  const frs = db.frsByUser[user.id];
-  const pitchDeckSections = buildInitialPitchSections(
-    db.pitchDeckSectionsByUser[user.id],
-    frs,
-    user.companyName || '',
-    user.companyDetails || ''
+  const pitchDeckLibrary = db.pitchDeckLibraryByUser[user.id] || {
+    primaryDecks: [],
+    versions: [],
+    selectedDeckId: null,
+  };
+  const conceptNoteEval = getOrCreateScoredSegment(
+    db.conceptNoteEvalByUser[user.id],
+    CONCEPT_NOTE_SECTIONS
   );
-  const conceptNote = buildInitialConceptNote(
-    db.conceptNoteByUser[user.id],
-    pitchDeckSections,
-    frs,
-    user.companyName || '',
-    user.companyDetails || '',
+  const websiteEval = getOrCreateWebsiteEval(
+    db.websiteEvalByUser[user.id],
     user.websiteUrl || ''
   );
-  const websiteEval: WebsiteEvalState = db.websiteEvalByUser[user.id] || {
-    hasWebsite: user.websiteUrl ? true : null,
-    websiteUrl: user.websiteUrl || '',
-    websiteCreationNotes: '',
-  };
-  const financialValuation = buildInitialFinancialValuation(db.financialValuationByUser[user.id]);
+  const financialForecast = getOrCreateScoredSegment(
+    db.financialForecastByUser[user.id],
+    FINANCIAL_FORECAST_SECTIONS
+  );
+  const tentativeValuation = getOrCreateScoredSegment(
+    db.tentativeValuationByUser[user.id],
+    TENTATIVE_VALUATION_SECTIONS
+  );
   const mockInterview: MockInterviewState = db.mockInterviewByUser[user.id] || {
     hasGiven: null,
     feedback: '',
-    practiceNotes: '',
+    answers: {},
+    totalScore: 0,
   };
   const outreach: OutreachEmailRecord[] = db.outreachByUser[user.id] || [];
   const teamInvites = db.teamInvitesByUser[user.id] || [];
+  const frsBreakdown = computeFrsBreakdown(db, user.id);
 
   return NextResponse.json({
-    pitchDeckSections,
-    conceptNote,
+    pitchDeckLibrary,
+    conceptNoteEval,
     websiteEval,
-    financialValuation,
+    financialForecast,
+    tentativeValuation,
     mockInterview,
     outreach,
     teamInvites,
+    frsBreakdown,
   });
 }
 
@@ -160,68 +182,130 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const db = readDb();
 
-    if (body.pitchDeckSections && typeof body.pitchDeckSections === 'object') {
-      db.pitchDeckSectionsByUser[user.id] = {
-        ...(db.pitchDeckSectionsByUser[user.id] || {}),
-        ...body.pitchDeckSections,
-      };
-    }
-
-    if (body.conceptNote && typeof body.conceptNote === 'object') {
-      db.conceptNoteByUser[user.id] = {
-        ...(db.conceptNoteByUser[user.id] || {}),
-        ...body.conceptNote,
-      };
+    if (body.conceptNoteSections && typeof body.conceptNoteSections === 'object') {
+      db.conceptNoteEvalByUser[user.id] = evaluateScoredSegment(
+        CONCEPT_NOTE_SECTIONS,
+        db.conceptNoteEvalByUser[user.id],
+        body.conceptNoteSections
+      );
     }
 
     if (body.websiteEval && typeof body.websiteEval === 'object') {
-      const current = db.websiteEvalByUser[user.id] || {
-        hasWebsite: null,
-        websiteUrl: '',
-        websiteCreationNotes: '',
-      };
+      const current = getOrCreateWebsiteEval(
+        db.websiteEvalByUser[user.id],
+        user.websiteUrl || ''
+      );
+      const hasWebsite =
+        typeof body.websiteEval.hasWebsite === 'boolean' ||
+        body.websiteEval.hasWebsite === null
+          ? body.websiteEval.hasWebsite
+          : current.hasWebsite;
+      const websiteUrl =
+        typeof body.websiteEval.websiteUrl === 'string'
+          ? body.websiteEval.websiteUrl.trim()
+          : current.websiteUrl;
+      const websitePrompt =
+        typeof body.websiteEval.websitePrompt === 'string'
+          ? body.websiteEval.websitePrompt
+          : current.websitePrompt;
+
+      let generatedWebsiteSummary = current.generatedWebsiteSummary;
+      if (body.websiteEval.generateWebsite && websitePrompt.trim()) {
+        const company = user.companyName || 'Your Startup';
+        generatedWebsiteSummary = `Generated website blueprint for ${company} based on prompt: "${websitePrompt.trim()}". Sections prepared: Hero & Business One-Liner, Problem & Solution, Product Features & USP, Traction/Testimonials, Team & Contact (${user.email}).`;
+      }
+
+      const incomingSections: Record<string, string> = {};
+      for (const spec of WEBSITE_EVAL_SECTIONS) {
+        incomingSections[spec.id] =
+          typeof body.websiteEval.sections?.[spec.id] === 'string'
+            ? body.websiteEval.sections[spec.id]
+            : current.sections?.[spec.id]?.content || '';
+      }
+
+      const evaluated = evaluateWebsiteSegment(
+        hasWebsite,
+        websiteUrl,
+        websitePrompt,
+        generatedWebsiteSummary,
+        incomingSections
+      );
+
       db.websiteEvalByUser[user.id] = {
-        hasWebsite:
-          typeof body.websiteEval.hasWebsite === 'boolean' || body.websiteEval.hasWebsite === null
-            ? body.websiteEval.hasWebsite
-            : current.hasWebsite,
-        websiteUrl:
-          typeof body.websiteEval.websiteUrl === 'string'
-            ? body.websiteEval.websiteUrl
-            : current.websiteUrl,
-        websiteCreationNotes:
-          typeof body.websiteEval.websiteCreationNotes === 'string'
-            ? body.websiteEval.websiteCreationNotes
-            : current.websiteCreationNotes,
+        hasWebsite,
+        websiteUrl,
+        websitePrompt,
+        generatedWebsiteSummary,
+        sections: evaluated.sections,
+        totalScore: evaluated.totalScore,
+        evaluatedAt: new Date().toISOString(),
       };
     }
 
-    if (body.financialValuation && typeof body.financialValuation === 'object') {
-      db.financialValuationByUser[user.id] = {
-        ...(db.financialValuationByUser[user.id] || {}),
-        ...body.financialValuation,
-      };
+    if (body.financialForecastSections && typeof body.financialForecastSections === 'object') {
+      db.financialForecastByUser[user.id] = evaluateScoredSegment(
+        FINANCIAL_FORECAST_SECTIONS,
+        db.financialForecastByUser[user.id],
+        body.financialForecastSections
+      );
+    }
+
+    if (body.tentativeValuationSections && typeof body.tentativeValuationSections === 'object') {
+      db.tentativeValuationByUser[user.id] = evaluateScoredSegment(
+        TENTATIVE_VALUATION_SECTIONS,
+        db.tentativeValuationByUser[user.id],
+        body.tentativeValuationSections
+      );
     }
 
     if (body.mockInterview && typeof body.mockInterview === 'object') {
-      const current = db.mockInterviewByUser[user.id] || {
+      const current: MockInterviewState = db.mockInterviewByUser[user.id] || {
         hasGiven: null,
         feedback: '',
-        practiceNotes: '',
+        answers: {},
+        totalScore: 0,
       };
+
+      const hasGiven =
+        typeof body.mockInterview.hasGiven === 'boolean' ||
+        body.mockInterview.hasGiven === null
+          ? body.mockInterview.hasGiven
+          : current.hasGiven;
+
+      const feedback =
+        typeof body.mockInterview.feedback === 'string'
+          ? body.mockInterview.feedback
+          : current.feedback;
+
+      const answers =
+        body.mockInterview.answers && typeof body.mockInterview.answers === 'object'
+          ? { ...current.answers, ...body.mockInterview.answers }
+          : current.answers;
+
+      let totalScore = current.totalScore;
+      let evaluatedAt = current.evaluatedAt;
+      let finalAnswers = answers;
+
+      // Per spec: automatic full 25-point allocation applies ONLY when founder selects Yes
+      if (hasGiven === true) {
+        totalScore = SEGMENT_MAX_SCORES.mockInterview;
+        evaluatedAt = new Date().toISOString();
+      } else if (body.mockInterview.evaluateAnswers) {
+        const res = evaluateMockInterviewAnswers(answers);
+        finalAnswers = res.evaluatedAnswers;
+        totalScore = res.totalScore;
+        evaluatedAt = new Date().toISOString();
+      } else if (hasGiven === false && current.hasGiven === true) {
+        // Switching from Yes to No resets auto-25 until newly completed interview is evaluated
+        totalScore = 0;
+      }
+
       db.mockInterviewByUser[user.id] = {
-        hasGiven:
-          typeof body.mockInterview.hasGiven === 'boolean' || body.mockInterview.hasGiven === null
-            ? body.mockInterview.hasGiven
-            : current.hasGiven,
-        feedback:
-          typeof body.mockInterview.feedback === 'string'
-            ? body.mockInterview.feedback
-            : current.feedback,
-        practiceNotes:
-          typeof body.mockInterview.practiceNotes === 'string'
-            ? body.mockInterview.practiceNotes
-            : current.practiceNotes,
+        hasGiven,
+        feedback,
+        answers: finalAnswers,
+        totalScore,
+        evaluatedAt,
       };
     }
 
@@ -235,7 +319,7 @@ export async function PATCH(request: Request) {
       };
       if (!entry.investorName?.trim() || !entry.subject?.trim() || !entry.body?.trim()) {
         return NextResponse.json(
-          { error: 'Investor name, subject, and outreach message are required.' },
+          { error: 'Investor name, subject, and tailored outreach message are required.' },
           { status: 400 }
         );
       }
@@ -258,22 +342,34 @@ export async function PATCH(request: Request) {
 
     writeDb(db);
 
+    const frsBreakdown = computeFrsBreakdown(db, user.id);
+
     return NextResponse.json({
       success: true,
-      pitchDeckSections: db.pitchDeckSectionsByUser[user.id] || {},
-      conceptNote: db.conceptNoteByUser[user.id] || {},
-      websiteEval: db.websiteEvalByUser[user.id] || {
-        hasWebsite: null,
-        websiteUrl: '',
-        websiteCreationNotes: '',
-      },
-      financialValuation: db.financialValuationByUser[user.id] || {},
+      conceptNoteEval: getOrCreateScoredSegment(
+        db.conceptNoteEvalByUser[user.id],
+        CONCEPT_NOTE_SECTIONS
+      ),
+      websiteEval: getOrCreateWebsiteEval(
+        db.websiteEvalByUser[user.id],
+        user.websiteUrl || ''
+      ),
+      financialForecast: getOrCreateScoredSegment(
+        db.financialForecastByUser[user.id],
+        FINANCIAL_FORECAST_SECTIONS
+      ),
+      tentativeValuation: getOrCreateScoredSegment(
+        db.tentativeValuationByUser[user.id],
+        TENTATIVE_VALUATION_SECTIONS
+      ),
       mockInterview: db.mockInterviewByUser[user.id] || {
         hasGiven: null,
         feedback: '',
-        practiceNotes: '',
+        answers: {},
+        totalScore: 0,
       },
       outreach: db.outreachByUser[user.id] || [],
+      frsBreakdown,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to update workspace state';

@@ -4,6 +4,7 @@ import React from 'react';
 
 interface FrsMeterProps {
   score: number;
+  maxScore?: number;
   size?: 'sm' | 'lg';
 }
 
@@ -15,10 +16,11 @@ const SEGMENTS = [
   { a1: 325, a2: 359, color: '#15803D', label: 'Dark Green (81-100)' },
 ];
 
-export default function FrsMeter({ score, size = 'lg' }: FrsMeterProps) {
-  const clamped = Math.max(0, Math.min(100, Number.isFinite(score) ? score : 0));
-  // Proportional angle from 180deg (score 0, Red) to 360deg (score 100, Dark Green)
-  const needleAngle = 180 + (clamped / 100) * 180;
+export default function FrsMeter({ score, maxScore = 100, size = 'lg' }: FrsMeterProps) {
+  const safeMax = maxScore > 0 ? maxScore : 100;
+  const clamped = Math.max(0, Math.min(safeMax, Number.isFinite(score) ? score : 0));
+  // Proportional angle from 180deg (0) to 360deg (maxScore)
+  const needleAngle = 180 + (clamped / safeMax) * 180;
 
   const isSmall = size === 'sm';
 
@@ -27,7 +29,7 @@ export default function FrsMeter({ score, size = 'lg' }: FrsMeterProps) {
       viewBox="0 0 360 205"
       className={isSmall ? 'w-14 h-8 flex-shrink-0' : 'w-full h-auto'}
       role="img"
-      aria-label={`Fundability Readiness Score Meter: ${clamped} out of 100`}
+      aria-label={`Fundability Readiness Score Meter: ${clamped} out of ${safeMax}`}
     >
       {SEGMENTS.map((seg, idx) => {
         const rad = (deg: number) => (deg * Math.PI) / 180;

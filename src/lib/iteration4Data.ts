@@ -1,145 +1,292 @@
-export interface SectionSpec {
+export interface ScoredSectionSpec {
   id: string;
   label: string;
+  maxScore: number;
+  hint?: string;
 }
 
-export const PITCH_DECK_SECTIONS: SectionSpec[] = [
-  { id: 'cover_page', label: 'Cover Page' },
-  { id: 'problem_statement', label: 'Problem Statement' },
-  { id: 'solution', label: 'Solution – What the Startup Is Building' },
-  { id: 'usp_moat', label: 'USP and Moat / Features of USP' },
-  { id: 'market_opportunity', label: 'Market Opportunity – TAM, SAM and SOM' },
-  { id: 'competitor_analysis', label: 'Competitor Analysis' },
-  { id: 'gtm_strategy', label: 'Go-to-Market Strategy' },
-  { id: 'revenue_model', label: 'Revenue Model' },
-  { id: 'fund_ask', label: 'Fund Ask' },
-  { id: 'team_advisors', label: 'Team and Advisors' },
-  { id: 'final_slide', label: 'Final Slide' },
-];
+export interface DueDiligenceItemSpec {
+  id: string;
+  name: string;
+  inputType: 'file' | 'details';
+}
 
-export const CONCEPT_NOTE_SECTIONS: SectionSpec[] = [
-  { id: 'patent', label: 'Patent' },
-  { id: 'usp_different', label: 'USP and How We Are Different' },
-  { id: 'about_product', label: 'About the Product / About Us' },
-  { id: 'benefits', label: 'Benefits of Our Product or Service' },
-  {
-    id: 'applicability',
-    label: 'Product Applicability / Industry Applicability / Service Applicability',
-  },
-  { id: 'current_traction', label: 'Current Traction' },
-  { id: 'future_plans', label: 'Future Plans' },
-];
-
-export const FINANCIAL_VALUATION_SECTIONS: SectionSpec[] = [
-  { id: 'fin_assumptions', label: 'Financial Assumptions and Justifications' },
-  { id: 'rev_projections', label: 'Revenue Projections' },
-  { id: 'rev_buildup', label: 'Revenue Build-Up / Revenue Streams' },
-  { id: 'cost_structure', label: 'Cost Structure and Operating Expenses' },
-  { id: 'pnl', label: 'Profit and Loss Statement' },
-  { id: 'cash_flow', label: 'Cash Flow Statement' },
-  { id: 'balance_sheet', label: 'Balance Sheet' },
-  { id: 'returns_filed', label: 'Returns Filed So Far' },
-  { id: 'break_even', label: 'Break-Even Analysis' },
-  { id: 'unit_economics', label: 'Unit Economics and Key Financial Ratios' },
-  { id: 'working_capital', label: 'Working Capital Requirements' },
-  { id: 'funding_utilization', label: 'Funding Requirement and Utilization of Funds' },
-  { id: 'val_methodology', label: 'Valuation Methodology' },
-  { id: 'val_assumptions', label: 'Valuation Assumptions and Justifications' },
-  { id: 'industry_benchmarks', label: 'Industry Benchmarks and Comparable Companies' },
-  { id: 'stage_alignment', label: 'Alignment with Business Stage, Traction and Growth' },
-  { id: 'val_calculation', label: 'Valuation Calculation and Justification' },
-  { id: 'pre_post_dilution', label: 'Pre-Money Valuation, Post-Money Valuation and Equity Dilution' },
-];
-
-export interface ChecklistCategory {
+export interface DueDiligenceCategorySpec {
   id: string;
   title: string;
-  items: Array<{ id: string; name: string }>;
+  maxScore: number;
+  items: DueDiligenceItemSpec[];
 }
 
-export const DUE_DILIGENCE_CATEGORIES: ChecklistCategory[] = [
+export interface MockInterviewQuestionSpec {
+  id: string;
+  prompt: string;
+  seconds: number;
+}
+
+// 12 Scored Pitch Deck Sections — TOTAL: 250 points
+export const PITCH_DECK_SECTIONS: ScoredSectionSpec[] = [
+  { id: 'cover_page', label: 'Cover Page', maxScore: 5 },
+  { id: 'problem_statement', label: 'Problem Statement', maxScore: 25 },
+  { id: 'solution', label: 'Solution', maxScore: 25 },
   {
-    id: 'A',
-    title: 'A. Company incorporation, registrations and statutory records',
+    id: 'business_one_liner',
+    label: 'Business One-Liner / What the Startup Is Building',
+    maxScore: 15,
+    hint: 'Include your Company Description within this section.',
+  },
+  { id: 'features_usp', label: 'Features and USP / USP and Moat', maxScore: 20 },
+  { id: 'market_opportunity', label: 'Market Opportunity (TAM, SAM, SOM)', maxScore: 25 },
+  { id: 'competitor_analysis', label: 'Competitor Analysis', maxScore: 30 },
+  { id: 'gtm_strategy', label: 'Go-to-Market Strategy', maxScore: 30 },
+  {
+    id: 'revenue_model',
+    label: 'Revenue Model',
+    maxScore: 30,
+    hint: 'Include relevant financial information from your deck here.',
+  },
+  {
+    id: 'fund_ask',
+    label: 'Fund Ask and Utilization',
+    maxScore: 20,
+    hint: 'Include funding ask and financial allocation details here.',
+  },
+  { id: 'team_advisors', label: 'Team and Advisors', maxScore: 20 },
+  { id: 'final_slide', label: 'Final Slide', maxScore: 5 },
+];
+
+// 8 Scored Concept Note Subsections — TOTAL: 75 points
+export const CONCEPT_NOTE_SECTIONS: ScoredSectionSpec[] = [
+  { id: 'patent', label: 'Patent', maxScore: 12 },
+  { id: 'usp', label: 'Unique Selling Proposition', maxScore: 12 },
+  { id: 'about_product', label: 'About the Product', maxScore: 8 },
+  { id: 'benefits', label: 'Benefits of Product or Service', maxScore: 12 },
+  { id: 'applicability', label: 'Product / Industry / Service Applicability', maxScore: 12 },
+  { id: 'current_traction', label: 'Current Traction', maxScore: 8 },
+  { id: 'future_plans', label: 'Future Plans', maxScore: 5 },
+  { id: 'why_invest', label: 'Why Should We Invest in You?', maxScore: 6 },
+];
+
+// 12 Scored Website Evaluation Subsections — TOTAL: 50 points
+export const WEBSITE_EVAL_SECTIONS: ScoredSectionSpec[] = [
+  { id: 'about', label: 'About', maxScore: 3 },
+  { id: 'product_service', label: 'Product and Service Description', maxScore: 6 },
+  { id: 'problem_solution', label: 'Problem Statement and Solution', maxScore: 6 },
+  { id: 'usp', label: 'USP', maxScore: 6 },
+  { id: 'features_benefits', label: 'Features and Benefits', maxScore: 5 },
+  { id: 'market_industry', label: 'Market and Industry Information', maxScore: 3 },
+  { id: 'business_revenue', label: 'Business Model and Revenue Information', maxScore: 5 },
+  { id: 'team_founder', label: 'Team and Founder Information', maxScore: 3 },
+  { id: 'contact_business', label: 'Contact Information and Business Details', maxScore: 2 },
+  { id: 'testimonials_traction', label: 'Testimonials, Client Portfolio, Partnerships or Traction', maxScore: 5 },
+  { id: 'design_ui_ux', label: 'Website Design, UI/UX and Navigation', maxScore: 3 },
+  { id: 'mobile_functionality', label: 'Mobile Responsiveness and Functionality', maxScore: 3 },
+];
+
+// 11 Scored Financial Forecast Subsections — TOTAL: 250 points
+export const FINANCIAL_FORECAST_SECTIONS: ScoredSectionSpec[] = [
+  { id: 'fin_assumptions', label: 'Financial Assumptions and Justifications', maxScore: 25 },
+  { id: 'rev_projections', label: 'Revenue Projections', maxScore: 30 },
+  { id: 'rev_buildup', label: 'Revenue Build-Up / Revenue Streams', maxScore: 25 },
+  { id: 'cost_structure', label: 'Cost Structure and Operating Expenses', maxScore: 25 },
+  { id: 'pnl', label: 'Profit and Loss Statements', maxScore: 25 },
+  { id: 'cash_flow', label: 'Cash Flow Statements', maxScore: 25 },
+  { id: 'balance_sheet', label: 'Balance Sheet', maxScore: 20 },
+  { id: 'break_even', label: 'Break-Even Analysis', maxScore: 20 },
+  { id: 'unit_economics', label: 'Unit Economics and Key Financial Ratios', maxScore: 25 },
+  { id: 'working_capital', label: 'Working Capital Requirements', maxScore: 15 },
+  { id: 'funding_utilization', label: 'Fund Requirement and Utilization', maxScore: 15 },
+];
+
+// 6 Scored Tentative Valuation Subsections — TOTAL: 50 points
+export const TENTATIVE_VALUATION_SECTIONS: ScoredSectionSpec[] = [
+  { id: 'val_methodology', label: 'Valuation Methodology', maxScore: 10 },
+  { id: 'val_assumptions', label: 'Valuation Assumptions and Justification', maxScore: 10 },
+  { id: 'industry_benchmarks', label: 'Industry Benchmarks and Comparable Companies', maxScore: 10 },
+  { id: 'stage_alignment', label: 'Alignment with Business Stage, Traction or Growth', maxScore: 8 },
+  { id: 'val_calculation', label: 'Valuation Calculation and Justification', maxScore: 7 },
+  { id: 'pre_post_dilution', label: 'Pre-Money, Post-Money and Equity Dilution', maxScore: 5 },
+];
+
+// 11 Due Diligence Categories (A-K) — TOTAL: 200 points (includes Latest Pitch Deck)
+export const DUE_DILIGENCE_CATEGORIES: DueDiligenceCategorySpec[] = [
+  {
+    id: 'cat_a',
+    title: 'A. Company Incorporation and Registration',
+    maxScore: 25,
     items: [
-      { id: 'a_aoa', name: 'Articles of Association (AOA)' },
-      { id: 'a_moa', name: 'Memorandum of Association (MOA)' },
-      { id: 'a_coi', name: 'Certificate of Incorporation' },
-      { id: 'a_cor', name: 'Certificate of Registration' },
-      { id: 'a_pan', name: 'Tax Registration Certificate – PAN' },
-      { id: 'a_tan', name: 'Tax Registration Certificate – TAN' },
-      { id: 'a_gst', name: 'GST Certificate' },
-      { id: 'a_enrol', name: 'Certificate of Enrolment' },
-      { id: 'a_master', name: 'Master Company Document Data' },
-      { id: 'a_shop', name: 'Shop and Establishment Certificate' },
-      { id: 'a_udyog', name: 'Udyog Aadhaar' },
-      { id: 'a_startup_india', name: 'Startup India Registration' },
-      { id: 'a_ipr', name: 'IPR Documents' },
-      { id: 'a_other_cert', name: 'Any Other Business-Specific Certificate' },
-      { id: 'a_shareholding', name: 'Current Shareholding' },
-      { id: 'a_share_transfer', name: 'Share Transfer Certificates' },
-      { id: 'a_rev_aoa', name: 'Revised Articles of Association' },
-      { id: 'a_rev_moa', name: 'Revised Memorandum of Association' },
-      { id: 'a_stat_reg', name: 'Statutory Registers' },
-      { id: 'a_emp_reg', name: 'Employee Registers' },
-      { id: 'a_op_reg', name: 'Operational Registers' },
+      { id: 'incorp_cert', name: 'Company Incorporation Certificate', inputType: 'file' },
+      { id: 'reg_cert', name: 'Certificate of Registration', inputType: 'file' },
+      { id: 'master_data', name: 'Company Master Data', inputType: 'file' },
+      { id: 'pan_tan', name: 'Tax PAN and TAN', inputType: 'file' },
+      { id: 'gst_cert', name: 'GST Certificate', inputType: 'file' },
+      { id: 'enrolment_cert', name: 'Certificate of Enrolment', inputType: 'file' },
+      { id: 'udyog_aadhaar', name: 'Udyog Aadhaar', inputType: 'file' },
+      { id: 'startup_india', name: 'Startup India Registration', inputType: 'file' },
     ],
   },
   {
-    id: 'B',
-    title: 'B. Founder/director identity and credit information',
+    id: 'cat_b',
+    title: 'B. Constitutional and Statutory Documents',
+    maxScore: 15,
     items: [
-      { id: 'b_aadhaar', name: 'Aadhaar Card' },
-      { id: 'b_pan', name: 'PAN Card' },
-      { id: 'b_passport', name: 'Passport' },
-      { id: 'b_photo', name: 'Photograph' },
-      { id: 'b_cibil', name: 'Current CIBIL Score' },
+      { id: 'moa', name: 'MOA', inputType: 'file' },
+      { id: 'aoa', name: 'AOA', inputType: 'file' },
+      { id: 'revised_aoa', name: 'Revised AOA', inputType: 'file' },
+      { id: 'revised_moa', name: 'Revised MOA', inputType: 'file' },
     ],
   },
   {
-    id: 'C',
-    title: 'C. Tax, accounting, financial and banking records',
+    id: 'cat_c',
+    title: 'C. Founders and Directors KYC',
+    maxScore: 15,
     items: [
-      { id: 'c_dir_itr', name: "Last Three Years' Income Tax Returns of Directors" },
-      { id: 'c_mom', name: 'Month-on-Month Performance Data' },
-      { id: 'c_fin_stmt', name: 'Financial Statements' },
-      { id: 'c_bank', name: 'Bank Statements' },
-      { id: 'c_itr', name: 'Income Tax Returns' },
-      { id: 'c_tax_receipts', name: 'Tax Payment Receipts' },
+      { id: 'kyc_aadhaar', name: 'Aadhaar', inputType: 'file' },
+      { id: 'kyc_pan', name: 'PAN', inputType: 'file' },
+      { id: 'kyc_passport', name: 'Passport', inputType: 'file' },
+      { id: 'kyc_photo', name: 'Photo', inputType: 'file' },
+    ],
+  },
+  {
+    id: 'cat_d',
+    title: 'D. Shareholding and Ownership Structure',
+    maxScore: 20,
+    items: [
       {
-        id: 'c_loans',
-        name: 'All Loan Sanction Letters and Loan Amount Statements for the Last Three Years',
+        id: 'cap_table',
+        name: 'Current shareholding pattern / cap table on company letterhead',
+        inputType: 'file',
       },
-      { id: 'c_obligations', name: 'Current Obligation Sheet' },
+      {
+        id: 'share_transfer',
+        name: 'Share transfer certificates of previous investors',
+        inputType: 'file',
+      },
     ],
   },
   {
-    id: 'D',
-    title: 'D. Office, address and premises evidence',
+    id: 'cat_e',
+    title: 'E. Financial and Tax Documentation',
+    maxScore: 30,
     items: [
+      { id: 'fin_statements', name: 'Financial statements', inputType: 'file' },
+      { id: 'bank_statements', name: 'Bank statements', inputType: 'file' },
+      { id: 'itr', name: 'Income tax returns', inputType: 'file' },
       {
-        id: 'd_prev_office',
-        name: 'Details of Previous Office Address (including Google location, if available)',
+        id: 'tax_receipts_3yr',
+        name: 'Tax payment receipts for the last three years',
+        inputType: 'file',
       },
-      {
-        id: 'd_curr_addr',
-        name: 'Current Postal Address (including Long Google Pin Location)',
-      },
-      { id: 'd_photos', name: 'Current Photos of Office' },
-      { id: 'd_property', name: 'Property Documents' },
-      { id: 'd_utility', name: 'Utility Bill' },
+      { id: 'directors_itr', name: 'ITR of directors', inputType: 'file' },
     ],
   },
   {
-    id: 'E',
-    title: 'E. Fundraising and investor information',
+    id: 'cat_f',
+    title: 'F. Business Performance and Financial Obligations',
+    maxScore: 15,
     items: [
-      { id: 'e_im', name: 'Information Memorandum' },
-      { id: 'e_3yr_forecast', name: 'Three-Year Financial Forecast' },
-      { id: 'e_valuation', name: 'Company Valuation' },
-      { id: 'e_ask', name: 'Funding Requirement and Ask' },
-      { id: 'e_why_invest', name: 'Why Should We Invest in You?' },
-      { id: 'e_founder_team', name: 'Founder Team' },
+      { id: 'mom_perf', name: 'Month-on-month performance data', inputType: 'file' },
+      {
+        id: 'loan_sanction',
+        name: 'Loan sanction letters and records for all previous loans',
+        inputType: 'file',
+      },
+      { id: 'obligation_sheet', name: 'Current obligation sheet', inputType: 'file' },
+      { id: 'cibil_score', name: 'Current CIBIL score', inputType: 'details' },
+    ],
+  },
+  {
+    id: 'cat_g',
+    title: 'G. Intellectual Property and Asset Documentation',
+    maxScore: 15,
+    items: [
+      { id: 'ipr_docs', name: 'IPR documents', inputType: 'file' },
+      { id: 'ip_reg_app', name: 'Registration application documents', inputType: 'file' },
+      { id: 'trademark_docs', name: 'Trademark documents', inputType: 'file' },
+      { id: 'patent_docs', name: 'Patent documents', inputType: 'file' },
+    ],
+  },
+  {
+    id: 'cat_h',
+    title: 'H. Regulatory and Legal Compliances',
+    maxScore: 20,
+    items: [
+      { id: 'statutory_registers', name: 'Statutory registers', inputType: 'file' },
+      {
+        id: 'business_certs',
+        name: 'Other business-specific certificates, such as FSSAI where applicable',
+        inputType: 'file',
+      },
+      { id: 'it_comm_records', name: 'IT and communication records', inputType: 'file' },
+      {
+        id: 'other_compliance',
+        name: 'Other applicable compliance records',
+        inputType: 'file',
+      },
+    ],
+  },
+  {
+    id: 'cat_i',
+    title: 'I. Business Operations and Registered Office Verification',
+    maxScore: 10,
+    items: [
+      { id: 'postal_address', name: 'Current postal address', inputType: 'details' },
+      { id: 'comm_address', name: 'Communication address', inputType: 'details' },
+      { id: 'office_details_photos', name: 'Current office details and photos', inputType: 'file' },
+      {
+        id: 'address_evidence',
+        name: 'Supporting address / location evidence',
+        inputType: 'file',
+      },
+    ],
+  },
+  {
+    id: 'cat_j',
+    title: 'J. Investment and Fundraising Documentation',
+    maxScore: 20,
+    items: [
+      { id: 'latest_pitch_deck', name: 'Latest Pitch Deck', inputType: 'file' },
+      { id: 'info_memo', name: 'Information Memorandum', inputType: 'file' },
+      { id: 'three_yr_forecast', name: 'Three-Year Financial Forecast', inputType: 'file' },
+      { id: 'company_valuation', name: 'Company Valuation', inputType: 'file' },
+    ],
+  },
+  {
+    id: 'cat_k',
+    title: 'K. Legal Declaration and Background Verification',
+    maxScore: 15,
+    items: [
+      {
+        id: 'legal_declaration',
+        name: 'Declaration confirming absence of any prior criminal record or ongoing legal proceedings',
+        inputType: 'details',
+      },
     ],
   },
 ];
+
+// 7 Guided Mock Interview Questions with exact time limits
+export const MOCK_INTERVIEW_QUESTIONS: MockInterviewQuestionSpec[] = [
+  { id: 'q1_intro_self', prompt: 'Introduce yourself', seconds: 30 },
+  { id: 'q2_intro_biz', prompt: 'Introduce your business', seconds: 30 },
+  { id: 'q3_problem', prompt: 'State the problem statement', seconds: 30 },
+  { id: 'q4_solution', prompt: 'Explain the solution offering', seconds: 60 },
+  { id: 'q5_traction', prompt: 'Discuss traction and progress', seconds: 60 },
+  {
+    id: 'q6_fund_ask',
+    prompt: 'Confirm your funding ask and how you plan to deploy the funds',
+    seconds: 30,
+  },
+  { id: 'q7_conclude', prompt: 'Summarize and conclude your pitch', seconds: 15 },
+];
+
+export const SEGMENT_MAX_SCORES = {
+  pitchDeck: 250,
+  conceptNote: 75,
+  websiteEval: 50,
+  financialForecast: 250,
+  tentativeValuation: 50,
+  dueDiligence: 200,
+  mockInterview: 25,
+  totalFrs: 900,
+} as const;

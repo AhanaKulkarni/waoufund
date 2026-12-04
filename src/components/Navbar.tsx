@@ -22,16 +22,19 @@ export default function Navbar() {
   return (
     <header ref={navRef} className="w-full bg-transparent relative z-50">
       <div className="w-full px-6 sm:px-10 lg:px-14 py-4 flex items-center justify-between gap-4">
-        {/* LEFT: WaoU Fund logo (already includes "AI Fundraising Intelligence") */}
-        <Link href="/" className="flex items-center flex-shrink-0">
+        {/* LEFT: WaoU Fund logo + Fundraising on Fingertips */}
+        <Link href="/" className="flex items-center gap-2.5 flex-shrink-0">
           <Image
             src="/waou-logo.png"
-            alt="WaoU Fund — AI Fundraising Intelligence"
+            alt="WaoU Fund — Fundraising on Fingertips"
             width={180}
             height={57}
             className="h-11 sm:h-12 w-auto object-contain"
             priority
           />
+          <span className="hidden sm:inline-block text-xs font-semibold text-[#5368EA] border-l border-[#E9EAF2] pl-2.5 whitespace-nowrap">
+            Fundraising on Fingertips
+          </span>
         </Link>
 
         {/* CENTRE TOP: Significantly larger, clearly visible */}

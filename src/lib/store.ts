@@ -126,30 +126,90 @@ export interface TeamInviteRecord {
   invitedAt: string;
 }
 
+export interface PitchDeckSectionState {
+  extractedText: string;
+  founderText: string;
+  aiSuggestedText: string;
+  acceptedText: string;
+  score: number;
+  feedback: string;
+}
+
+export interface PitchDeckRecord {
+  id: string;
+  slotNumber?: 1 | 2 | 3;
+  versionNumber?: number;
+  label: string;
+  isPrimary: boolean;
+  baseDeckId?: string;
+  fileName: string;
+  uploadedAt: string;
+  extractedText: string;
+  sections: Record<string, PitchDeckSectionState>;
+  totalScore: number;
+}
+
+export interface PitchDeckLibraryState {
+  primaryDecks: PitchDeckRecord[];
+  versions: PitchDeckRecord[];
+  selectedDeckId: string | null;
+}
+
+export interface ScoredSectionEntry {
+  content: string;
+  score: number;
+  feedback: string;
+}
+
+export interface ScoredSegmentState {
+  sections: Record<string, ScoredSectionEntry>;
+  totalScore: number;
+  evaluatedAt?: string;
+}
+
 export interface WebsiteEvalState {
   hasWebsite: boolean | null;
   websiteUrl: string;
-  websiteCreationNotes: string;
+  websitePrompt: string;
+  generatedWebsiteSummary: string;
+  sections: Record<string, ScoredSectionEntry>;
+  totalScore: number;
+  evaluatedAt?: string;
 }
 
 export interface DueDiligenceUploadRecord {
   itemId: string;
   fileName: string;
+  fileSize?: number;
+  detailsText?: string;
   uploadedAt: string;
 }
 
 export interface DueDiligenceEvalResult {
   uploadedCount: number;
   totalCount: number;
+  totalScore: number;
+  categoryScores: Record<string, { score: number; maxScore: number; feedback: string }>;
   missingItems: string[];
   feedback: string;
   evaluatedAt: string;
 }
 
+export interface MockInterviewAnswerRecord {
+  questionId: string;
+  transcript: string;
+  audioDataUrl?: string;
+  durationSeconds: number;
+  score?: number;
+  feedback?: string;
+}
+
 export interface MockInterviewState {
   hasGiven: boolean | null;
   feedback: string;
-  practiceNotes: string;
+  answers: Record<string, MockInterviewAnswerRecord>;
+  totalScore: number;
+  evaluatedAt?: string;
 }
 
 export interface OutreachEmailRecord {
@@ -172,9 +232,13 @@ interface DatabaseSchema {
   waitlist: WaitlistRecord[];
   groupChatByUser: Record<string, ChatMessage[]>;
   assistantChatByUser: Record<string, ChatMessage[]>;
+  pitchDeckLibraryByUser: Record<string, PitchDeckLibraryState>;
   pitchDeckSectionsByUser: Record<string, Record<string, string>>;
+  conceptNoteEvalByUser: Record<string, ScoredSegmentState>;
   conceptNoteByUser: Record<string, Record<string, string>>;
   websiteEvalByUser: Record<string, WebsiteEvalState>;
+  financialForecastByUser: Record<string, ScoredSegmentState>;
+  tentativeValuationByUser: Record<string, ScoredSegmentState>;
   financialValuationByUser: Record<string, Record<string, string>>;
   dueDiligenceUploadsByUser: Record<string, Record<string, DueDiligenceUploadRecord>>;
   dueDiligenceEvalByUser: Record<string, DueDiligenceEvalResult>;
@@ -191,9 +255,13 @@ const DEFAULT_DB: DatabaseSchema = {
   waitlist: [],
   groupChatByUser: {},
   assistantChatByUser: {},
+  pitchDeckLibraryByUser: {},
   pitchDeckSectionsByUser: {},
+  conceptNoteEvalByUser: {},
   conceptNoteByUser: {},
   websiteEvalByUser: {},
+  financialForecastByUser: {},
+  tentativeValuationByUser: {},
   financialValuationByUser: {},
   dueDiligenceUploadsByUser: {},
   dueDiligenceEvalByUser: {},
@@ -226,9 +294,13 @@ export function readDb(): DatabaseSchema {
         waitlist: parsed.waitlist || [],
         groupChatByUser: parsed.groupChatByUser || {},
         assistantChatByUser: parsed.assistantChatByUser || {},
+        pitchDeckLibraryByUser: parsed.pitchDeckLibraryByUser || {},
         pitchDeckSectionsByUser: parsed.pitchDeckSectionsByUser || {},
+        conceptNoteEvalByUser: parsed.conceptNoteEvalByUser || {},
         conceptNoteByUser: parsed.conceptNoteByUser || {},
         websiteEvalByUser: parsed.websiteEvalByUser || {},
+        financialForecastByUser: parsed.financialForecastByUser || {},
+        tentativeValuationByUser: parsed.tentativeValuationByUser || {},
         financialValuationByUser: parsed.financialValuationByUser || {},
         dueDiligenceUploadsByUser: parsed.dueDiligenceUploadsByUser || {},
         dueDiligenceEvalByUser: parsed.dueDiligenceEvalByUser || {},

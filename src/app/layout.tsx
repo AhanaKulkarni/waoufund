@@ -93,7 +93,7 @@ export default function RootLayout({
                   contactPoint: {
                     '@type': 'ContactPoint',
                     contactType: 'customer support',
-                    email: 'support@waoufund.com',
+                    email: 'info@waoufund.com',
                   },
                 },
                 {

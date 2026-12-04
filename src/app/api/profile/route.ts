@@ -68,6 +68,12 @@ export async function PATCH(request: Request) {
       record.email = body.email.trim().toLowerCase();
     }
     if (typeof body.personalAvatarUrl === 'string') {
+      if (body.personalAvatarUrl.length > 7_200_000) {
+        return NextResponse.json(
+          { error: 'Personal profile picture must be 5 MB or smaller.' },
+          { status: 400 }
+        );
+      }
       record.personalAvatarUrl = body.personalAvatarUrl;
     }
 
