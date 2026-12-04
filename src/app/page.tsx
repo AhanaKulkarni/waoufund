@@ -70,7 +70,7 @@ export default function HomePage() {
             </h1>
 
             <p className="text-xl sm:text-2xl font-medium text-[#68738A]">
-              Register for Free
+              Register for free to raise funds in 30 days.
             </p>
 
             {/* EXACTLY THREE BUTTONS IN ONE HORIZONTAL ROW */}
