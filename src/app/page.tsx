@@ -72,9 +72,6 @@ export default function HomePage() {
             <p className="text-xl sm:text-2xl font-medium text-[#68738A]">
               Register for Free
             </p>
-            <p className="text-sm sm:text-base font-medium text-[#5368EA] -mt-2">
-              Register for free to raise funds in 30 days.
-            </p>
 
             {/* EXACTLY THREE BUTTONS IN ONE HORIZONTAL ROW */}
             <div className="flex flex-row flex-wrap items-center gap-3 pt-2">
