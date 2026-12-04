@@ -68,16 +68,43 @@ export async function POST(request: Request) {
   }
 
   try {
-    const formData = await request.formData();
-    const file = formData.get('file') as File | null;
-    const kind = String(formData.get('kind') || 'primary'); // 'primary' | 'version'
-    const baseDeckId = String(formData.get('baseDeckId') || '').trim() || undefined;
+    const contentType = request.headers.get('content-type') || '';
+    let fileName = '';
+    let kind = 'primary';
+    let baseDeckId: string | undefined;
+    let extractedText = '';
 
-    if (!file) {
-      return NextResponse.json({ error: 'Please select a PDF, PPT, or PPTX file.' }, { status: 400 });
+    if (contentType.includes('application/json')) {
+      const body = await request.json();
+      fileName = String(body?.fileName || '').trim();
+      kind = String(body?.kind || 'primary');
+      baseDeckId = String(body?.baseDeckId || '').trim() || undefined;
+      extractedText = String(body?.extractedText || '').slice(0, 18000);
+      if (!fileName) {
+        return NextResponse.json(
+          { error: 'Please select a PDF, PPT, or PPTX file.' },
+          { status: 400 }
+        );
+      }
+    } else {
+      const formData = await request.formData();
+      const file = formData.get('file') as File | null;
+      kind = String(formData.get('kind') || 'primary');
+      baseDeckId = String(formData.get('baseDeckId') || '').trim() || undefined;
+
+      if (!file) {
+        return NextResponse.json(
+          { error: 'Please select a PDF, PPT, or PPTX file.' },
+          { status: 400 }
+        );
+      }
+      fileName = file.name;
+      const bytes = await file.arrayBuffer();
+      const buffer = Buffer.from(bytes);
+      extractedText = extractRawTextFromUpload(buffer, file.name);
     }
 
-    const lower = file.name.toLowerCase();
+    const lower = fileName.toLowerCase();
     if (!lower.endsWith('.pdf') && !lower.endsWith('.ppt') && !lower.endsWith('.pptx')) {
       return NextResponse.json(
         { error: 'Unsupported format. Please upload PDF, PPT, or PPTX.' },
@@ -104,9 +131,9 @@ export async function POST(request: Request) {
       }
     }
 
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-    const extractedText = extractRawTextFromUpload(buffer, file.name);
+    if (!extractedText.trim()) {
+      extractedText = `Uploaded file: ${fileName}`;
+    }
     const { sections, totalScore } = buildPitchDeckSectionsFromText(extractedText);
 
     let record: PitchDeckRecord;
@@ -118,7 +145,7 @@ export async function POST(request: Request) {
         slotNumber,
         label: `Pitch Deck ${slotNumber}`,
         isPrimary: true,
-        fileName: file.name,
+        fileName,
         uploadedAt: new Date().toISOString(),
         extractedText,
         sections,
@@ -134,7 +161,7 @@ export async function POST(request: Request) {
         label: `Version ${versionNumber}`,
         isPrimary: false,
         baseDeckId,
-        fileName: file.name,
+        fileName,
         uploadedAt: new Date().toISOString(),
         extractedText,
         sections,
@@ -149,8 +176,11 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, deck: record, library }, { status: 201 });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to upload pitch deck.';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[POST /api/deck/versions] Upload failed:', err);
+    return NextResponse.json(
+      { error: 'Unable to process the pitch deck upload. Please try again.' },
+      { status: 500 }
+    );
   }
 }
 

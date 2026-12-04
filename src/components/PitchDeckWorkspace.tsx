@@ -61,23 +61,69 @@ export default function PitchDeckWorkspace({
       PITCH_DECK_SECTIONS.every((s) => Boolean(selectedDeck.sections?.[s.id]?.acceptedText?.trim()))
   );
 
+  const parseJsonSafely = async (res: Response) => {
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      return res.json();
+    }
+    const rawText = await res.text().catch(() => '');
+    if (res.status === 413 || /request entity too large/i.test(rawText)) {
+      throw new Error('The uploaded file payload is too large for the server. Please try again.');
+    }
+    throw new Error(`Upload request failed (HTTP ${res.status}). Please try again.`);
+  };
+
+  const extractClientDeckText = async (file: File): Promise<string> => {
+    const slice = file.slice(0, 2_000_000);
+    const buffer = await slice.arrayBuffer();
+    const raw = new TextDecoder('latin1').decode(buffer);
+
+    const parenStrings: string[] = [];
+    const parenRegex = /\(([^()\\]{2,140})\)/g;
+    let match: RegExpExecArray | null;
+    while ((match = parenRegex.exec(raw)) !== null && parenStrings.length < 1800) {
+      const cleaned = match[1].replace(/[^\x20-\x7E]/g, ' ').trim();
+      if (cleaned.length >= 2 && /[a-zA-Z0-9]{2,}/.test(cleaned)) {
+        parenStrings.push(cleaned);
+      }
+    }
+
+    let extracted = parenStrings.join(' ');
+    if (extracted.length < 80) {
+      const asciiRuns = raw.match(/[A-Za-z0-9 ,.%$₹:;\-/]{5,}/g) || [];
+      extracted = asciiRuns.slice(0, 900).join(' ');
+    }
+    if (!extracted.trim()) {
+      extracted = `Uploaded file: ${file.name}`;
+    }
+    return extracted.slice(0, 18000);
+  };
+
   const handleUpload = async (file: File, kind: 'primary' | 'version') => {
     setError(null);
     setStatusMsg(null);
+
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.pdf') && !lower.endsWith('.ppt') && !lower.endsWith('.pptx')) {
+      setError('Unsupported format. Please upload a PDF, PPT, or PPTX file.');
+      return;
+    }
+
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('kind', kind);
-      if (kind === 'version' && selectedDeck) {
-        formData.append('baseDeckId', selectedDeck.id);
-      }
-
+      const extractedText = await extractClientDeckText(file);
       const res = await fetch('/api/deck/versions', {
         method: 'POST',
-        body: formData,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: file.name,
+          fileSize: file.size,
+          extractedText,
+          kind,
+          baseDeckId: kind === 'version' && selectedDeck ? selectedDeck.id : undefined,
+        }),
       });
-      const data = await res.json();
+      const data = await parseJsonSafely(res);
       if (!res.ok) {
         throw new Error(data.error || 'Failed to upload pitch deck.');
       }
@@ -96,25 +142,33 @@ export default function PitchDeckWorkspace({
 
   const handleSelectDeck = async (deckId: string) => {
     setError(null);
-    const res = await fetch('/api/deck/versions', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'select', deckId }),
-    });
-    const data = await res.json();
-    if (res.ok && data.library) {
-      onLibraryChange(data.library);
+    try {
+      const res = await fetch('/api/deck/versions', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'select', deckId }),
+      });
+      const data = await parseJsonSafely(res);
+      if (res.ok && data.library) {
+        onLibraryChange(data.library);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not select deck.');
     }
   };
 
   const handleRemoveDeck = async (deckId: string) => {
     setError(null);
-    const res = await fetch(`/api/deck/versions?deckId=${encodeURIComponent(deckId)}`, {
-      method: 'DELETE',
-    });
-    const data = await res.json();
-    if (res.ok && data.library) {
-      onLibraryChange(data.library);
+    try {
+      const res = await fetch(`/api/deck/versions?deckId=${encodeURIComponent(deckId)}`, {
+        method: 'DELETE',
+      });
+      const data = await parseJsonSafely(res);
+      if (res.ok && data.library) {
+        onLibraryChange(data.library);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not remove deck.');
     }
   };
 
@@ -133,7 +187,7 @@ export default function PitchDeckWorkspace({
           founderText,
         }),
       });
-      const data = await res.json();
+      const data = await parseJsonSafely(res);
       if (!res.ok) {
         throw new Error(data.error || 'Unable to generate AI suggestion.');
       }
@@ -163,7 +217,7 @@ export default function PitchDeckWorkspace({
           aiSuggestedText,
         }),
       });
-      const data = await res.json();
+      const data = await parseJsonSafely(res);
       if (!res.ok) {
         throw new Error(data.error || 'Failed to save section.');
       }
