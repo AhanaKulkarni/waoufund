@@ -82,8 +82,18 @@ export default function CompanyProfileOnboardingPage() {
   const handleContinue = async (destination: 'upload' | 'create') => {
     setError(null);
 
+    if (hasWebsite === null) {
+      setError('Please answer whether you have a website.');
+      return;
+    }
+
     if (hasWebsite === true && !isValidWebsiteUrl(websiteUrl)) {
       setError('Please enter a valid Website URL (e.g. https://example.com or www.example.com).');
+      return;
+    }
+
+    if (hasLogo === null) {
+      setError('Please answer whether you have a company logo.');
       return;
     }
 
@@ -143,7 +153,7 @@ export default function CompanyProfileOnboardingPage() {
         {/* A. Does your company have a website? */}
         <div className="space-y-2.5">
           <label className="block text-sm font-medium text-[#171A2E]">
-            Does your company have a website?
+            Does your company have a website? <span className="text-red-500">*</span>
           </label>
           <div className="flex gap-3">
             <button
@@ -175,7 +185,9 @@ export default function CompanyProfileOnboardingPage() {
 
           {hasWebsite === true && (
             <div className="pt-1">
-              <label className="block text-xs font-medium text-[#171A2E] mb-1">Website URL</label>
+              <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                Website URL <span className="text-red-500">*</span>
+              </label>
               <input
                 type="text"
                 value={websiteUrl}
@@ -190,7 +202,7 @@ export default function CompanyProfileOnboardingPage() {
         {/* B. Does your company have a logo? */}
         <div className="space-y-2.5 pt-2 border-t border-[#E9EAF2]">
           <label className="block text-sm font-medium text-[#171A2E]">
-            Does your company have a logo?
+            Does your company have a logo? <span className="text-red-500">*</span>
           </label>
           <div className="flex gap-3">
             <button

@@ -207,6 +207,111 @@ export function evaluateWebsiteSegment(
   return { sections, totalScore };
 }
 
+export function verifyDueDiligenceItem(params: {
+  itemId: string;
+  inputType: 'file' | 'details';
+  fileName?: string;
+  fileSize?: number;
+  detailsText?: string;
+  headerValid?: boolean;
+}): { verificationStatus: 'verified' | 'invalid'; verificationNote: string } {
+  const { itemId, inputType, fileName = '', fileSize = 0, detailsText = '', headerValid = true } = params;
+
+  if (inputType === 'details') {
+    const text = detailsText.trim();
+    if (!text) {
+      return { verificationStatus: 'invalid', verificationNote: 'Details cannot be empty.' };
+    }
+    if (itemId === 'cibil_score') {
+      const num = Number(text.replace(/[^\d]/g, ''));
+      if (!Number.isFinite(num) || num < 300 || num > 900) {
+        return {
+          verificationStatus: 'invalid',
+          verificationNote: 'Invalid CIBIL score. Expected a numeric score between 300 and 900.',
+        };
+      }
+      return {
+        verificationStatus: 'verified',
+        verificationNote: `Valid CIBIL score format (${num}) verified.`,
+      };
+    }
+    if (itemId === 'legal_declaration') {
+      if (text.length < 15) {
+        return {
+          verificationStatus: 'invalid',
+          verificationNote: 'Declaration is too brief. Provide a clear legal declaration statement.',
+        };
+      }
+      return {
+        verificationStatus: 'verified',
+        verificationNote: 'Legal declaration statement recorded and format-verified.',
+      };
+    }
+    if (text.length < 10) {
+      return {
+        verificationStatus: 'invalid',
+        verificationNote: 'Address details are too short or incomplete.',
+      };
+    }
+    return { verificationStatus: 'verified', verificationNote: 'Address details format-verified.' };
+  }
+
+  // File-based verification checks
+  if (!fileName) {
+    return { verificationStatus: 'invalid', verificationNote: 'No file selected.' };
+  }
+  if (fileSize <= 0 || fileSize < 100) {
+    return {
+      verificationStatus: 'invalid',
+      verificationNote: 'File appears empty or unreadable (< 100 bytes).',
+    };
+  }
+  if (!headerValid) {
+    return {
+      verificationStatus: 'invalid',
+      verificationNote: 'File signature/header could not be read or does not match its extension.',
+    };
+  }
+
+  if (itemId === 'kyc_photo') {
+    if (!/\.(png|jpg|jpeg)$/i.test(fileName)) {
+      return {
+        verificationStatus: 'invalid',
+        verificationNote: 'Mismatched file type for Photo: upload a PNG, JPG, or JPEG image.',
+      };
+    }
+    return {
+      verificationStatus: 'verified',
+      verificationNote: 'Image format and readability checks passed.',
+    };
+  }
+
+  if (itemId === 'latest_pitch_deck') {
+    if (!/\.(pdf|ppt|pptx)$/i.test(fileName)) {
+      return {
+        verificationStatus: 'invalid',
+        verificationNote: 'Mismatched file type for Latest Pitch Deck: upload PDF, PPT, or PPTX.',
+      };
+    }
+    return {
+      verificationStatus: 'verified',
+      verificationNote: 'Pitch deck file format and readability checks passed.',
+    };
+  }
+
+  if (!/\.(pdf|doc|docx|xls|xlsx|csv|png|jpg|jpeg|ppt|pptx)$/i.test(fileName)) {
+    return {
+      verificationStatus: 'invalid',
+      verificationNote: 'Unsupported or inappropriate file format for due diligence documentation.',
+    };
+  }
+
+  return {
+    verificationStatus: 'verified',
+    verificationNote: 'Document format, size, and readability checks passed.',
+  };
+}
+
 export function evaluateDueDiligenceChecklist(
   uploads: Record<string, DueDiligenceUploadRecord>
 ): DueDiligenceEvalResult {
@@ -219,6 +324,7 @@ export function evaluateDueDiligenceChecklist(
   for (const cat of DUE_DILIGENCE_CATEGORIES) {
     let catQualitySum = 0;
     const catMissing: string[] = [];
+    const catInvalid: string[] = [];
 
     for (const item of cat.items) {
       totalCount += 1;
@@ -230,10 +336,16 @@ export function evaluateDueDiligenceChecklist(
       }
 
       uploadedCount += 1;
+      if (rec.verificationStatus === 'invalid') {
+        catInvalid.push(item.name);
+        catQualitySum += 0.15;
+        continue;
+      }
+
       // Do NOT award full marks simply because a file was attached; evaluate completeness/quality
       if (item.inputType === 'details') {
         const textLen = (rec.detailsText || rec.fileName || '').trim().length;
-        catQualitySum += textLen >= 25 ? 0.9 : textLen >= 10 ? 0.7 : 0.45;
+        catQualitySum += textLen >= 25 ? 0.9 : textLen >= 10 ? 0.75 : 0.45;
       } else {
         const size = rec.fileSize || 0;
         const hasValidExt = /\.(pdf|doc|docx|xls|xlsx|csv|png|jpg|jpeg|ppt|pptx)$/i.test(
@@ -253,13 +365,27 @@ export function evaluateDueDiligenceChecklist(
     const catScore = Math.min(cat.maxScore, Math.round(cat.maxScore * catRatio));
     totalScore += catScore;
 
+    const feedbackParts: string[] = [];
+    if (catMissing.length === 0 && catInvalid.length === 0) {
+      feedbackParts.push(
+        `All ${cat.items.length} items provided and verified. Quality & completeness scored ${catScore}/${cat.maxScore}.`
+      );
+    } else {
+      feedbackParts.push(
+        `${cat.items.length - catMissing.length}/${cat.items.length} items submitted.`
+      );
+      if (catInvalid.length > 0) {
+        feedbackParts.push(`Failed verification: ${catInvalid.join(', ')}.`);
+      }
+      if (catMissing.length > 0) {
+        feedbackParts.push(`Missing: ${catMissing.join(', ')}.`);
+      }
+    }
+
     categoryScores[cat.id] = {
       score: catScore,
       maxScore: cat.maxScore,
-      feedback:
-        catMissing.length === 0
-          ? `All ${cat.items.length} items provided. Quality & completeness scored ${catScore}/${cat.maxScore}.`
-          : `${cat.items.length - catMissing.length}/${cat.items.length} items provided. Missing: ${catMissing.join(', ')}.`,
+      feedback: feedbackParts.join(' '),
     };
   }
 

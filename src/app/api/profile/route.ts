@@ -45,6 +45,39 @@ export async function PATCH(request: Request) {
       }
     }
 
+    if (body.mode === 'company') {
+      if (!body.companyName || !String(body.companyName).trim()) {
+        return NextResponse.json({ error: 'Company Name is required.' }, { status: 400 });
+      }
+      if (!body.companyDetails || !String(body.companyDetails).trim()) {
+        return NextResponse.json({ error: 'Business One-Liner is required.' }, { status: 400 });
+      }
+      if (typeof body.hasWebsite !== 'boolean') {
+        return NextResponse.json(
+          { error: 'Please specify whether your company has a website.' },
+          { status: 400 }
+        );
+      }
+      if (body.hasWebsite === true && !isValidWebsiteUrl(String(body.websiteUrl || ''))) {
+        return NextResponse.json(
+          { error: 'Please enter a valid Website URL (e.g. https://example.com or www.example.com).' },
+          { status: 400 }
+        );
+      }
+      if (typeof body.hasLogo !== 'boolean') {
+        return NextResponse.json(
+          { error: 'Please specify whether your company has a logo.' },
+          { status: 400 }
+        );
+      }
+      if (body.hasLogo === true && !String(body.companyLogoUrl || '').trim()) {
+        return NextResponse.json(
+          { error: 'Please upload a valid PNG, JPG, or JPEG company logo.' },
+          { status: 400 }
+        );
+      }
+    }
+
     if (body.hasWebsite === true && body.websiteUrl !== undefined) {
       if (!isValidWebsiteUrl(String(body.websiteUrl))) {
         return NextResponse.json(

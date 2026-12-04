@@ -13,7 +13,31 @@ import {
   FileText,
 } from 'lucide-react';
 import { PITCH_DECK_SECTIONS } from '@/lib/iteration4Data';
-import type { PitchDeckLibraryState, PitchDeckRecord } from '@/lib/store';
+import type { PitchDeckLibraryState, PitchDeckRecord, CompetitorEntry } from '@/lib/store';
+
+interface CompetitorResearchResult {
+  name: string;
+  websiteUrl: string;
+  verifiedSource: boolean;
+  quickSummary: string;
+  detailed: {
+    productsServices: string;
+    businessPositioning: string;
+    valueProposition: string;
+    featuresOfferings: string;
+    marketPresence: string;
+    differentiation: string;
+    sourceReference: string;
+  };
+}
+
+interface CompetitorUpdateItem {
+  competitorName: string;
+  update: string;
+  source: string;
+  publishedDate: string;
+  verified: boolean;
+}
 
 interface PitchDeckWorkspaceProps {
   library: PitchDeckLibraryState;
@@ -33,6 +57,14 @@ export default function PitchDeckWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [showUpdatedDeckModal, setShowUpdatedDeckModal] = useState(false);
+
+  // Competitor Analysis state inside Competitor Analysis section
+  const [competitors, setCompetitors] = useState<CompetitorEntry[]>([]);
+  const [savingCompetitors, setSavingCompetitors] = useState(false);
+  const [researchMode, setResearchMode] = useState<'quick' | 'detailed' | 'updates' | null>(null);
+  const [researchLoading, setResearchLoading] = useState(false);
+  const [researchResults, setResearchResults] = useState<CompetitorResearchResult[]>([]);
+  const [realtimeUpdates, setRealtimeUpdates] = useState<CompetitorUpdateItem[]>([]);
 
   const selectedDeck: PitchDeckRecord | null =
     library.primaryDecks.find((d) => d.id === library.selectedDeckId) ||
@@ -55,6 +87,66 @@ export default function PitchDeckWorkspace({
     }
     setStatusMsg(null);
   }, [selectedDeck?.id, activeSpec.id, activeSection]);
+
+  useEffect(() => {
+    setCompetitors(selectedDeck?.competitors || []);
+    setResearchResults([]);
+    setRealtimeUpdates([]);
+    setResearchMode(null);
+  }, [selectedDeck?.id, selectedDeck?.competitors]);
+
+  const handleSaveCompetitors = async (nextList?: CompetitorEntry[]) => {
+    if (!selectedDeck) return;
+    setError(null);
+    setSavingCompetitors(true);
+    try {
+      const res = await fetch('/api/deck/versions', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_competitors',
+          deckId: selectedDeck.id,
+          competitors: nextList ?? competitors,
+        }),
+      });
+      const data = await parseJsonSafely(res);
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not save competitor list.');
+      }
+      if (data.library) onLibraryChange(data.library);
+      setStatusMsg('Competitor list saved.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to save competitor list.');
+    } finally {
+      setSavingCompetitors(false);
+    }
+  };
+
+  const handleCompetitorResearch = async (mode: 'quick' | 'detailed' | 'updates') => {
+    setError(null);
+    setResearchMode(mode);
+    setResearchLoading(true);
+    try {
+      const res = await fetch('/api/competitors/research', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode, competitors }),
+      });
+      const data = await parseJsonSafely(res);
+      if (!res.ok) {
+        throw new Error(data.error || 'Competitor research failed.');
+      }
+      if (mode === 'updates') {
+        setRealtimeUpdates(data.updates || []);
+      } else {
+        setResearchResults(data.results || []);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Competitor research failed.');
+    } finally {
+      setResearchLoading(false);
+    }
+  };
 
   const all12Completed = Boolean(
     selectedDeck &&
@@ -594,6 +686,218 @@ export default function PitchDeckWorkspace({
                 Save &amp; Re-evaluate Section
               </button>
             </div>
+
+            {/* Competitor Analysis Sub-Workflow (A: Competitor List, B: Quick Research, C: Detailed Research, D: Get Real-Time Updates) */}
+            {activeSpec.id === 'competitor_analysis' && (
+              <div className="mt-4 pt-4 border-t border-[#E9EAF2] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-[#171A2E]">
+                      Competitor List &amp; Public Research
+                    </h4>
+                    <p className="text-[11px] text-[#68738A]">
+                      Review competitors extracted from your pitch deck or update their official
+                      website URLs before running research.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCompetitors((prev) => [...prev, { name: '', websiteUrl: '' }])
+                    }
+                    className="btn-waou-outline px-2.5 py-1 text-[11px] font-semibold inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" />
+                    Add Competitor
+                  </button>
+                </div>
+
+                {competitors.length === 0 ? (
+                  <p className="text-[11px] text-[#68738A] bg-white rounded-xl border border-[#E9EAF2] p-3">
+                    No competitors were automatically detected in the uploaded pitch deck. Click
+                    &quot;Add Competitor&quot; to enter competitor names and official website URLs.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {competitors.map((comp, idx) => (
+                      <div
+                        key={idx}
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white rounded-xl border border-[#E9EAF2] p-2.5"
+                      >
+                        <input
+                          type="text"
+                          value={comp.name}
+                          onChange={(e) =>
+                            setCompetitors((prev) =>
+                              prev.map((c, i) =>
+                                i === idx ? { ...c, name: e.target.value } : c
+                              )
+                            )
+                          }
+                          placeholder="Competitor Name"
+                          className="sm:col-span-5 rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1.5 text-xs text-[#171A2E]"
+                        />
+                        <input
+                          type="text"
+                          value={comp.websiteUrl}
+                          onChange={(e) =>
+                            setCompetitors((prev) =>
+                              prev.map((c, i) =>
+                                i === idx ? { ...c, websiteUrl: e.target.value } : c
+                              )
+                            )
+                          }
+                          placeholder="Official Website URL (or leave blank if unavailable)"
+                          className="sm:col-span-6 rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1.5 text-xs text-[#171A2E]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCompetitors((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label="Remove competitor"
+                          className="sm:col-span-1 text-red-500 hover:text-red-700 flex justify-center"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSaveCompetitors()}
+                    disabled={savingCompetitors}
+                    className="btn-waou-outline px-3 py-1.5 text-xs font-semibold"
+                  >
+                    {savingCompetitors ? 'Saving...' : 'Save Competitor List'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCompetitorResearch('quick')}
+                    disabled={researchLoading || competitors.length === 0}
+                    className="btn-waou-gradient px-3.5 py-1.5 text-xs font-semibold disabled:opacity-60"
+                  >
+                    Quick Research
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCompetitorResearch('detailed')}
+                    disabled={researchLoading || competitors.length === 0}
+                    className="btn-waou-gradient px-3.5 py-1.5 text-xs font-semibold disabled:opacity-60"
+                  >
+                    Detailed Research
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCompetitorResearch('updates')}
+                    disabled={researchLoading || competitors.length === 0}
+                    className="btn-waou-outline px-3.5 py-1.5 text-xs font-semibold disabled:opacity-60"
+                  >
+                    Get Real-Time Updates
+                  </button>
+                </div>
+
+                {researchLoading && (
+                  <div className="flex items-center gap-2 text-xs text-[#5368EA]">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Fetching publicly available competitor information...</span>
+                  </div>
+                )}
+
+                {!researchLoading && researchMode === 'quick' && researchResults.length > 0 && (
+                  <div className="space-y-2">
+                    <h5 className="text-xs font-bold text-[#171A2E]">Quick Research Findings</h5>
+                    {researchResults.map((r, i) => (
+                      <div
+                        key={i}
+                        className="rounded-xl border border-[#E9EAF2] bg-white p-3 space-y-1 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#171A2E]">{r.name}</span>
+                          <span className="text-[11px] text-[#5368EA] truncate">
+                            {r.websiteUrl}
+                          </span>
+                        </div>
+                        <p className="text-[#334155]">{r.quickSummary}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {!researchLoading && researchMode === 'detailed' && researchResults.length > 0 && (
+                  <div className="space-y-3">
+                    <h5 className="text-xs font-bold text-[#171A2E]">
+                      Detailed Research (Competitor-by-Competitor)
+                    </h5>
+                    {researchResults.map((r, i) => (
+                      <div
+                        key={i}
+                        className="rounded-xl border border-[#E9EAF2] bg-white p-3.5 space-y-1.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2 border-b border-[#E9EAF2] pb-1.5">
+                          <span className="font-bold text-[#171A2E]">{r.name}</span>
+                          <span className="text-[11px] text-[#5368EA]">
+                            Source: {r.detailed.sourceReference}
+                          </span>
+                        </div>
+                        <p>
+                          <strong>Products &amp; Services:</strong> {r.detailed.productsServices}
+                        </p>
+                        <p>
+                          <strong>Business Positioning:</strong> {r.detailed.businessPositioning}
+                        </p>
+                        <p>
+                          <strong>Value Proposition:</strong> {r.detailed.valueProposition}
+                        </p>
+                        <p>
+                          <strong>Features &amp; Offerings:</strong> {r.detailed.featuresOfferings}
+                        </p>
+                        <p>
+                          <strong>Market Presence:</strong> {r.detailed.marketPresence}
+                        </p>
+                        <p>
+                          <strong>Differentiation:</strong> {r.detailed.differentiation}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {!researchLoading && researchMode === 'updates' && realtimeUpdates.length > 0 && (
+                  <div className="space-y-2">
+                    <h5 className="text-xs font-bold text-[#171A2E]">
+                      Real-Time Public Updates
+                    </h5>
+                    {realtimeUpdates.map((u, i) => (
+                      <div
+                        key={i}
+                        className="rounded-xl border border-[#E9EAF2] bg-white p-3 space-y-1 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#171A2E]">{u.competitorName}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              u.verified
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {u.verified ? 'Verified Public Source' : 'Unconfirmed / Unavailable'}
+                          </span>
+                        </div>
+                        <p className="text-[#334155]">{u.update}</p>
+                        <p className="text-[11px] text-[#68738A]">
+                          Source: {u.source} • Date: {u.publishedDate}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

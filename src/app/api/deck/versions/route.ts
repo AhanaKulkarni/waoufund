@@ -31,6 +31,50 @@ function extractRawTextFromUpload(buffer: Buffer, fileName: string): string {
   return extracted.slice(0, 18000);
 }
 
+function extractCompetitorsFromDeckText(
+  rawText: string
+): Array<{ name: string; websiteUrl: string }> {
+  const results: Array<{ name: string; websiteUrl: string }> = [];
+  const seen = new Set<string>();
+
+  // Look for explicit URLs mentioned near competitor context or anywhere in deck
+  const urlMatches = rawText.match(/(?:https?:\/\/|www\.)[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+/gi) || [];
+  for (const rawUrl of urlMatches) {
+    const clean = rawUrl.replace(/[.,;)]+$/, '');
+    const host = clean.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0];
+    const nameGuess = host.split('.')[0];
+    if (nameGuess && nameGuess.length >= 2 && !seen.has(nameGuess.toLowerCase())) {
+      seen.add(nameGuess.toLowerCase());
+      results.push({
+        name: nameGuess.charAt(0).toUpperCase() + nameGuess.slice(1),
+        websiteUrl: /^https?:\/\//i.test(clean) ? clean : `https://${clean}`,
+      });
+    }
+    if (results.length >= 5) break;
+  }
+
+  // Look for "Competitors: X, Y, Z" patterns without inventing URLs
+  const compMatch = rawText.match(
+    /(?:competitors?|alternatives?|versus|vs\.?)[:\s-]+([A-Z][A-Za-z0-9 &.,-]{3,120})/i
+  );
+  if (compMatch?.[1]) {
+    const parts = compMatch[1]
+      .split(/,|;|\band\b|\bvs\.?\b/i)
+      .map((p) => p.trim())
+      .filter((p) => p.length >= 2 && p.length <= 40);
+    for (const part of parts) {
+      const cleanName = part.replace(/[^A-Za-z0-9 .&-]/g, '').trim();
+      if (cleanName && !seen.has(cleanName.toLowerCase())) {
+        seen.add(cleanName.toLowerCase());
+        results.push({ name: cleanName, websiteUrl: '' });
+      }
+      if (results.length >= 6) break;
+    }
+  }
+
+  return results;
+}
+
 function getOrCreateLibrary(db: ReturnType<typeof readDb>, userId: string): PitchDeckLibraryState {
   if (!db.pitchDeckLibraryByUser[userId]) {
     db.pitchDeckLibraryByUser[userId] = {
@@ -135,6 +179,7 @@ export async function POST(request: Request) {
       extractedText = `Uploaded file: ${fileName}`;
     }
     const { sections, totalScore } = buildPitchDeckSectionsFromText(extractedText);
+    const extractedCompetitors = extractCompetitorsFromDeckText(extractedText);
 
     let record: PitchDeckRecord;
     if (kind === 'primary') {
@@ -149,6 +194,7 @@ export async function POST(request: Request) {
         uploadedAt: new Date().toISOString(),
         extractedText,
         sections,
+        competitors: extractedCompetitors,
         totalScore,
       };
       library.primaryDecks.push(record);
@@ -165,6 +211,7 @@ export async function POST(request: Request) {
         uploadedAt: new Date().toISOString(),
         extractedText,
         sections,
+        competitors: extractedCompetitors,
         totalScore,
       };
       library.versions.push(record);
@@ -210,6 +257,20 @@ export async function PATCH(request: Request) {
     const deck = findDeckById(library, deckId);
     if (!deck) {
       return NextResponse.json({ error: 'No pitch deck selected.' }, { status: 404 });
+    }
+
+    if (body.action === 'save_competitors') {
+      const list = Array.isArray(body.competitors)
+        ? (body.competitors as Array<{ name?: string; websiteUrl?: string }>)
+            .map((c) => ({
+              name: String(c?.name || '').trim(),
+              websiteUrl: String(c?.websiteUrl || '').trim(),
+            }))
+            .filter((c) => c.name.length > 0)
+        : [];
+      deck.competitors = list;
+      writeDb(db);
+      return NextResponse.json({ success: true, deck, library });
     }
 
     const sectionId = String(body.sectionId || '');

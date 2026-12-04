@@ -135,6 +135,11 @@ export interface PitchDeckSectionState {
   feedback: string;
 }
 
+export interface CompetitorEntry {
+  name: string;
+  websiteUrl: string;
+}
+
 export interface PitchDeckRecord {
   id: string;
   slotNumber?: 1 | 2 | 3;
@@ -146,6 +151,7 @@ export interface PitchDeckRecord {
   uploadedAt: string;
   extractedText: string;
   sections: Record<string, PitchDeckSectionState>;
+  competitors?: CompetitorEntry[];
   totalScore: number;
 }
 
@@ -182,6 +188,8 @@ export interface DueDiligenceUploadRecord {
   fileName: string;
   fileSize?: number;
   detailsText?: string;
+  verificationStatus?: 'verified' | 'invalid';
+  verificationNote?: string;
   uploadedAt: string;
 }
 

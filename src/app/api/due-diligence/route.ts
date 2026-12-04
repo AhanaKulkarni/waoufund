@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { readDb, writeDb } from '@/lib/store';
 import { DUE_DILIGENCE_CATEGORIES } from '@/lib/iteration4Data';
-import { evaluateDueDiligenceChecklist } from '@/lib/scoring';
+import { evaluateDueDiligenceChecklist, verifyDueDiligenceItem } from '@/lib/scoring';
 
 const ALL_ITEMS = DUE_DILIGENCE_CATEGORIES.flatMap((cat) =>
   cat.items.map((item) => ({ ...item, categoryTitle: cat.title }))
@@ -33,8 +33,10 @@ export async function POST(request: Request) {
     const fileName = String(body?.fileName || '').trim();
     const fileSize = typeof body?.fileSize === 'number' ? body.fileSize : undefined;
     const detailsText = typeof body?.detailsText === 'string' ? body.detailsText.trim() : undefined;
+    const headerValid = typeof body?.headerValid === 'boolean' ? body.headerValid : true;
 
-    if (!itemId || !ALL_ITEMS.some((i) => i.id === itemId)) {
+    const itemSpec = ALL_ITEMS.find((i) => i.id === itemId);
+    if (!itemId || !itemSpec) {
       return NextResponse.json({ error: 'Invalid due diligence checklist item.' }, { status: 400 });
     }
     if (!fileName && !detailsText) {
@@ -44,6 +46,15 @@ export async function POST(request: Request) {
       );
     }
 
+    const verification = verifyDueDiligenceItem({
+      itemId,
+      inputType: itemSpec.inputType,
+      fileName,
+      fileSize,
+      detailsText,
+      headerValid,
+    });
+
     const db = readDb();
     const uploads = db.dueDiligenceUploadsByUser[user.id] || {};
     uploads[itemId] = {
@@ -51,6 +62,8 @@ export async function POST(request: Request) {
       fileName: fileName || 'Details provided',
       fileSize,
       detailsText,
+      verificationStatus: verification.verificationStatus,
+      verificationNote: verification.verificationNote,
       uploadedAt: new Date().toISOString(),
     };
     db.dueDiligenceUploadsByUser[user.id] = uploads;

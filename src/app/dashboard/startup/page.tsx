@@ -151,7 +151,9 @@ export default function StartupDashboardPage() {
   const [editPersonalAvatarUrl, setEditPersonalAvatarUrl] = useState('');
   const [editCompanyName, setEditCompanyName] = useState('');
   const [editCompanyDetails, setEditCompanyDetails] = useState('');
+  const [editHasWebsite, setEditHasWebsite] = useState<boolean | null>(null);
   const [editWebsiteUrl, setEditWebsiteUrl] = useState('');
+  const [editHasLogo, setEditHasLogo] = useState<boolean | null>(null);
   const [editCompanyLogoUrl, setEditCompanyLogoUrl] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -194,7 +196,15 @@ export default function StartupDashboardPage() {
         setEditPersonalAvatarUrl(meData.user.personalAvatarUrl || '');
         setEditCompanyName(meData.user.companyName || '');
         setEditCompanyDetails(meData.user.companyDetails || '');
+        setEditHasWebsite(
+          typeof meData.user.hasWebsite === 'boolean'
+            ? meData.user.hasWebsite
+            : meData.user.websiteUrl
+            ? true
+            : null
+        );
         setEditWebsiteUrl(meData.user.websiteUrl || '');
+        setEditHasLogo(meData.user.companyLogoUrl ? true : null);
         setEditCompanyLogoUrl(meData.user.companyLogoUrl || '');
 
         const [wsRes, ddRes, groupRes, assistantRes] = await Promise.all([
@@ -357,6 +367,7 @@ export default function StartupDashboardPage() {
     fileName?: string;
     fileSize?: number;
     detailsText?: string;
+    headerValid?: boolean;
   }) => {
     const res = await fetch('/api/due-diligence', {
       method: 'POST',
@@ -421,8 +432,29 @@ export default function StartupDashboardPage() {
   const handleSaveCompanyProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileError(null);
-    if (editWebsiteUrl.trim() && !isValidWebsiteUrl(editWebsiteUrl)) {
+
+    if (!editCompanyName.trim()) {
+      setProfileError('Company Name is required.');
+      return;
+    }
+    if (!editCompanyDetails.trim()) {
+      setProfileError('Business One-Liner is required.');
+      return;
+    }
+    if (editHasWebsite === null) {
+      setProfileError('Please answer whether you have a website.');
+      return;
+    }
+    if (editHasWebsite === true && !isValidWebsiteUrl(editWebsiteUrl)) {
       setProfileError('Please enter a valid Website URL (e.g. https://example.com or www.example.com).');
+      return;
+    }
+    if (editHasLogo === null) {
+      setProfileError('Please answer whether you have a company logo.');
+      return;
+    }
+    if (editHasLogo === true && !editCompanyLogoUrl) {
+      setProfileError('Please upload a PNG, JPG, or JPEG company logo.');
       return;
     }
 
@@ -432,11 +464,13 @@ export default function StartupDashboardPage() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          companyName: editCompanyName,
-          companyDetails: editCompanyDetails,
-          hasWebsite: Boolean(editWebsiteUrl.trim()),
-          websiteUrl: editWebsiteUrl,
-          companyLogoUrl: editCompanyLogoUrl,
+          mode: 'company',
+          companyName: editCompanyName.trim(),
+          companyDetails: editCompanyDetails.trim(),
+          hasWebsite: editHasWebsite,
+          websiteUrl: editHasWebsite ? editWebsiteUrl.trim() : '',
+          hasLogo: editHasLogo,
+          companyLogoUrl: editHasLogo ? editCompanyLogoUrl : '',
         }),
       });
       const data = await res.json();
@@ -1100,10 +1134,11 @@ export default function StartupDashboardPage() {
             <form onSubmit={handleSaveCompanyProfile} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
-                  Company Name
+                  Company Name <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
+                  required
                   value={editCompanyName}
                   onChange={(e) => setEditCompanyName(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
@@ -1111,10 +1146,11 @@ export default function StartupDashboardPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
-                  Business One-Liner
+                  Business One-Liner <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   rows={3}
+                  required
                   value={editCompanyDetails}
                   onChange={(e) => setEditCompanyDetails(e.target.value)}
                   placeholder="Briefly describe about your company under 150 words."
@@ -1123,54 +1159,123 @@ export default function StartupDashboardPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
-                  Website URL
+                  Do you have a website? <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="text"
-                  value={editWebsiteUrl}
-                  onChange={(e) => setEditWebsiteUrl(e.target.value)}
-                  placeholder="https://example.com or www.example.com"
-                  className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
-                />
+                <div className="flex gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditHasWebsite(true)}
+                    className={`flex-1 py-1.5 rounded-lg border text-xs font-semibold ${
+                      editHasWebsite === true
+                        ? 'border-[#5368EA] bg-[#DDEBFF]/50 text-[#5368EA]'
+                        : 'border-[#E9EAF2] bg-[#FAFBFF] text-[#68738A]'
+                    }`}
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditHasWebsite(false);
+                      setEditWebsiteUrl('');
+                    }}
+                    className={`flex-1 py-1.5 rounded-lg border text-xs font-semibold ${
+                      editHasWebsite === false
+                        ? 'border-[#5368EA] bg-[#DDEBFF]/50 text-[#5368EA]'
+                        : 'border-[#E9EAF2] bg-[#FAFBFF] text-[#68738A]'
+                    }`}
+                  >
+                    No
+                  </button>
+                </div>
+                {editHasWebsite === true && (
+                  <div>
+                    <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                      Website URL <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editWebsiteUrl}
+                      onChange={(e) => setEditWebsiteUrl(e.target.value)}
+                      placeholder="https://example.com or www.example.com"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E9EAF2] bg-[#FAFBFF] text-sm"
+                    />
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#171A2E] mb-1">
-                  Upload Company Logo
+                  Do you have a company logo? <span className="text-red-500">*</span>
                 </label>
-                {editCompanyLogoUrl && (
-                  <div className="mb-2 flex items-center gap-2.5">
-                    <Image
-                      src={editCompanyLogoUrl}
-                      alt="Saved Company Logo"
-                      width={36}
-                      height={36}
-                      className="w-9 h-9 rounded-lg object-cover border border-[#E9EAF2]"
+                <div className="flex gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditHasLogo(true)}
+                    className={`flex-1 py-1.5 rounded-lg border text-xs font-semibold ${
+                      editHasLogo === true
+                        ? 'border-[#5368EA] bg-[#DDEBFF]/50 text-[#5368EA]'
+                        : 'border-[#E9EAF2] bg-[#FAFBFF] text-[#68738A]'
+                    }`}
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditHasLogo(false);
+                      setEditCompanyLogoUrl('');
+                    }}
+                    className={`flex-1 py-1.5 rounded-lg border text-xs font-semibold ${
+                      editHasLogo === false
+                        ? 'border-[#5368EA] bg-[#DDEBFF]/50 text-[#5368EA]'
+                        : 'border-[#E9EAF2] bg-[#FAFBFF] text-[#68738A]'
+                    }`}
+                  >
+                    No
+                  </button>
+                </div>
+                {editHasLogo === true && (
+                  <>
+                    <label className="block text-xs font-medium text-[#171A2E] mb-1">
+                      Upload Company Logo (PNG, JPG, JPEG) <span className="text-red-500">*</span>
+                    </label>
+                    {editCompanyLogoUrl && (
+                      <div className="mb-2 flex items-center gap-2.5">
+                        <Image
+                          src={editCompanyLogoUrl}
+                          alt="Saved Company Logo"
+                          width={36}
+                          height={36}
+                          className="w-9 h-9 rounded-lg object-cover border border-[#E9EAF2]"
+                        />
+                        <span className="text-[11px] text-[#68738A]">Saved company logo</span>
+                      </div>
+                    )}
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                      onChange={(e) => {
+                        setProfileError(null);
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (!isAllowedLogoFile(file)) {
+                          e.target.value = '';
+                          setProfileError('Unsupported logo format. Please upload PNG, JPG, or JPEG.');
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            setEditCompanyLogoUrl(reader.result);
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                      className="w-full text-xs text-[#68738A]"
                     />
-                    <span className="text-[11px] text-[#68738A]">Saved company logo</span>
-                  </div>
+                  </>
                 )}
-                <input
-                  type="file"
-                  accept=".png,.jpg,.jpeg,image/png,image/jpeg"
-                  onChange={(e) => {
-                    setProfileError(null);
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    if (!isAllowedLogoFile(file)) {
-                      e.target.value = '';
-                      setProfileError('Unsupported logo format. Please upload PNG, JPG, or JPEG.');
-                      return;
-                    }
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                      if (typeof reader.result === 'string') {
-                        setEditCompanyLogoUrl(reader.result);
-                      }
-                    };
-                    reader.readAsDataURL(file);
-                  }}
-                  className="w-full text-xs text-[#68738A]"
-                />
               </div>
               <button
                 type="submit"

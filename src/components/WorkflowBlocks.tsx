@@ -433,6 +433,61 @@ export function TentativeValuationView({
   );
 }
 
+async function verifyFileSignature(file: File): Promise<boolean> {
+  if (file.size < 100) return false;
+  const lower = file.name.toLowerCase();
+  const headerBuf = await file.slice(0, 8).arrayBuffer();
+  const bytes = new Uint8Array(headerBuf);
+  if (lower.endsWith('.pdf')) {
+    return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46; // %PDF
+  }
+  if (lower.endsWith('.png')) {
+    return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  }
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+    return bytes[0] === 0xff && bytes[1] === 0xd8;
+  }
+  if (lower.endsWith('.docx') || lower.endsWith('.xlsx') || lower.endsWith('.pptx')) {
+    return bytes[0] === 0x50 && bytes[1] === 0x4b; // PK zip container
+  }
+  return true;
+}
+
+function StatusCircleIndicator({ rec }: { rec?: DueDiligenceUploadRecord }) {
+  const isSubmitted = Boolean(rec && (rec.fileName || rec.detailsText));
+  if (!isSubmitted) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800">
+        <span
+          className="w-3 h-3 rounded-full bg-amber-400 ring-2 ring-amber-200 flex-shrink-0"
+          title="Missing document"
+        />
+        <span>Missing</span>
+      </span>
+    );
+  }
+  if (rec?.verificationStatus === 'invalid') {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-700"
+        title={rec.verificationNote || 'Verification failed'}
+      >
+        <span className="w-3 h-3 rounded-full bg-red-500 ring-2 ring-red-200 flex-shrink-0" />
+        <span>Invalid / Failed Check</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800"
+      title={rec?.verificationNote || 'Verified'}
+    >
+      <span className="w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-emerald-200 flex-shrink-0" />
+      <span>{rec?.fileName ? `Verified (${rec.fileName})` : 'Verified'}</span>
+    </span>
+  );
+}
+
 export function DueDiligenceView({
   uploads,
   evaluation,
@@ -447,6 +502,7 @@ export function DueDiligenceView({
     fileName?: string;
     fileSize?: number;
     detailsText?: string;
+    headerValid?: boolean;
   }) => Promise<void>;
   onEvaluate: () => Promise<void>;
   evaluating: boolean;
@@ -497,76 +553,67 @@ export function DueDiligenceView({
                   return (
                     <div
                       key={item.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 bg-white"
+                      className="flex flex-col gap-1 px-4 py-2.5 bg-white"
                     >
-                      <span className="text-xs text-[#171A2E] font-medium">{item.name}</span>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="text-xs text-[#171A2E] font-medium">{item.name}</span>
 
-                      {item.inputType === 'details' ? (
-                        <div className="flex items-center gap-2 flex-shrink-0">
-                          <input
-                            type="text"
-                            value={detailsDraft[item.id] ?? rec?.detailsText ?? ''}
-                            onChange={(e) =>
-                              setDetailsDraft((prev) => ({
-                                ...prev,
-                                [item.id]: e.target.value,
-                              }))
-                            }
-                            placeholder="Enter details..."
-                            className="rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1 text-xs text-[#171A2E] w-44"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onSaveItem({
-                                itemId: item.id,
-                                detailsText: detailsDraft[item.id] || '',
-                              })
-                            }
-                            className="rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1 text-[11px] font-semibold text-[#5368EA] hover:bg-[#DDEBFF]/40"
-                          >
-                            Save
-                          </button>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                              isSubmitted
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {isSubmitted ? 'Uploaded' : 'Missing'}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2 flex-shrink-0">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                              isSubmitted
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {isSubmitted ? `Uploaded (${rec.fileName})` : 'Missing'}
-                          </span>
-                          <label className="cursor-pointer rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1 text-[11px] font-semibold text-[#5368EA] hover:bg-[#DDEBFF]/40 flex items-center gap-1">
-                            <Upload className="w-3 h-3" />
-                            <span>{isSubmitted ? 'Replace' : 'Upload'}</span>
+                        {item.inputType === 'details' ? (
+                          <div className="flex items-center gap-2.5 flex-shrink-0">
                             <input
-                              type="file"
-                              className="hidden"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) {
-                                  onSaveItem({
-                                    itemId: item.id,
-                                    fileName: f.name,
-                                    fileSize: f.size,
-                                  });
-                                }
-                              }}
+                              type="text"
+                              value={detailsDraft[item.id] ?? rec?.detailsText ?? ''}
+                              onChange={(e) =>
+                                setDetailsDraft((prev) => ({
+                                  ...prev,
+                                  [item.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Enter details..."
+                              className="rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1 text-xs text-[#171A2E] w-44"
                             />
-                          </label>
-                        </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSaveItem({
+                                  itemId: item.id,
+                                  detailsText: detailsDraft[item.id] || '',
+                                })
+                              }
+                              className="rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1 text-[11px] font-semibold text-[#5368EA] hover:bg-[#DDEBFF]/40"
+                            >
+                              Save
+                            </button>
+                            <StatusCircleIndicator rec={rec} />
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2.5 flex-shrink-0">
+                            <StatusCircleIndicator rec={rec} />
+                            <label className="cursor-pointer rounded-lg border border-[#E9EAF2] bg-[#FAFBFF] px-2.5 py-1 text-[11px] font-semibold text-[#5368EA] hover:bg-[#DDEBFF]/40 flex items-center gap-1">
+                              <Upload className="w-3 h-3" />
+                              <span>{isSubmitted ? 'Replace' : 'Upload'}</span>
+                              <input
+                                type="file"
+                                className="hidden"
+                                onChange={async (e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) {
+                                    const headerValid = await verifyFileSignature(f);
+                                    await onSaveItem({
+                                      itemId: item.id,
+                                      fileName: f.name,
+                                      fileSize: f.size,
+                                      headerValid,
+                                    });
+                                  }
+                                }}
+                              />
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                      {rec?.verificationStatus === 'invalid' && rec.verificationNote && (
+                        <p className="text-[11px] text-red-600">{rec.verificationNote}</p>
                       )}
                     </div>
                   );
